@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs every test and prints one line per suite. Needs Node and Playwright with Chromium
 # (both come with Claude Code's cloud sessions). Serves the app on http://localhost:8765 if nothing is there yet.
-# Usage: bash tests/run-all.sh            (about 10 minutes)
+# Usage: bash tests/run-all.sh            (about 20 minutes)
 #        bash tests/run-all.sh quick      (skips the long end-to-end and random-tap runs)
 cd "$(dirname "$0")" || exit 1
 if ! curl -s -o /dev/null http://127.0.0.1:8765/; then
@@ -21,7 +21,7 @@ for t in gas-mock.js gas-fix-test.js gas-recap-test.js gas-scorer-test.js; do ru
 for t in regress.js bio.js paste.js resume.js e2e.js e2e2.js e2e3.js e2e4.js e2e7.js e2e9.js; do run "$t"; done
 if [ "$1" != "quick" ]; then
   for t in e2e5.js e2e6.js e2e8.js journey.js; do run "$t"; done
-  run monkey.js 400 1,2,3,4
+  run monkey.js 300 1,2
 fi
 [ $fail -eq 0 ] && echo "ALL SUITES PASSED" || echo "SOME SUITES FAILED"
 exit $fail

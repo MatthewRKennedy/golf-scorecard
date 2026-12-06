@@ -16,7 +16,7 @@ A phone web app (PWA) for a group of golf buddies: GPS course and hole finding, 
 - Player bios (`roster[].bio`, 300 characters) feed every roast. Roast rules (in `Code.gs` and the built-in joke book in `recap.js`): explicit and crude, religious jokes fine, but no slurs and no jokes attacking race, ethnicity, nationality, sexuality, gender or disability. Keep that line.
 
 ## Testing
-- `bash tests/run-all.sh` runs everything (about 10–15 minutes; `quick` skips the long ones). It serves the app on `http://localhost:8765`. Tests use Playwright's Chromium at a Galaxy-sized 384×832 viewport, and `tests/gas-mock.js` runs the real `Code.gs` in Node with fake Google services.
+- `bash tests/run-all.sh` runs everything (about 20 minutes; `quick` skips the long ones and takes about 8). Run long commands in the background: a single foreground command stops after 10 minutes. It serves the app on `http://localhost:8765`. Tests use Playwright's Chromium at a Galaxy-sized 384×832 viewport, and `tests/gas-mock.js` runs the real `Code.gs` in Node with fake Google services.
 - Syntax check: `cat js/core.js js/osm.js js/stats.js js/sync.js js/share.js js/recap.js js/bets.js js/app.js > /tmp/all.js && node --check /tmp/all.js`
 - Duplicate globals: `grep -hoE "^(const|let|function|async function) [A-Za-z0-9_$]+" js/*.js | awk '{print $NF}' | sort | uniq -d` (must print nothing).
 - `tests/perf.js 400` times every screen with 400 rounds. `tests/monkey.js <actions> <seeds>` is a random-tap run. Screenshots go to `tests/out/` (not committed).
