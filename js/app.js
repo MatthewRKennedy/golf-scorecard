@@ -723,5 +723,10 @@ Object.assign(views, statViews, syncViews, { season: seasonView });
 Object.assign(acts, statActs, syncActs, recapActs, betActs);
 sortRounds(); rosterSync();
 addEventListener('online', () => syncNow(true));
+// Opened from the home-screen icon in the middle of a round (Android may have closed the app while the phone was locked):
+// straight back to the hole being played. A round untouched for half a day starts on the home screen, with its Resume button.
+if (!location.hash && S.round && S.round.holes[S.round.cur] && Date.now() - (Number(S.round.updated) || Date.now()) < 12 * 3600e3) {
+  history.replaceState(null, '', '#hole'); setTimeout(() => toast(`Picked up where you left off: hole ${S.round.holes[S.round.cur].n}`), 400);
+}
 route();
 syncNow(false);

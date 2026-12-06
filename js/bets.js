@@ -121,13 +121,17 @@ ${lines.length ? `<ul class="pay">${lines.map(l => `<li>${esc(l)}</li>`).join(''
 }
 
 /* ---------- undo ---------- */
-const UNDO = { rid: null, stack: [] };
-function undoPush(r, u) { if (UNDO.rid !== r.id) { UNDO.rid = r.id; UNDO.stack = []; } UNDO.stack.push(u); if (UNDO.stack.length > 40) UNDO.stack.shift(); }
+// Kept on the phone, so Undo still works after Android closes the app mid-round.
+const undoOk = x => !!x && ['s', 'p', 'fw', 'bx', 'ctp'].includes(x.key) && Number.isInteger(x.i) && x.i >= 0 && (x.key === 'ctp' || (Number.isInteger(x.pi) && x.pi >= 0));
+const UNDO = (() => { const u = store.get('undo', null); return u && (typeof u.rid === 'string' || typeof u.rid === 'number') && Array.isArray(u.stack) ? { rid: u.rid, stack: u.stack.filter(undoOk).slice(-40) } : { rid: null, stack: [] }; })();
+const undoSave = () => { try { localStorage.setItem('gs.undo', JSON.stringify(UNDO)); } catch (e) { } }; // a full phone just loses the undo history
+function undoPush(r, u) { if (UNDO.rid !== r.id) { UNDO.rid = r.id; UNDO.stack = []; } UNDO.stack.push(u); if (UNDO.stack.length > 40) UNDO.stack.shift(); undoSave(); }
 const canUndo = r => !!r && UNDO.rid === r.id && UNDO.stack.length > 0;
-const undoReset = () => { UNDO.rid = null; UNDO.stack = []; };
+const undoReset = () => { UNDO.rid = null; UNDO.stack = []; undoSave(); };
 function undoLast() {
   const r = S.round; if (!canUndo(r)) return;
-  const u = UNDO.stack.pop(), moved = r.cur !== u.i;
+  const u = UNDO.stack.pop(), moved = r.cur !== u.i; undoSave();
+  if (u.i >= r.holes.length || (u.key !== 'ctp' && !(r[u.key] && r[u.key][u.pi]))) { views.hole(); return toast('That change can\'t be undone any more'); } // the player or hole has gone since
   if (u.key === 'ctp') { r.side.ctpWin = r.side.ctpWin || {}; if (u.prev == null) delete r.side.ctpWin[u.i]; else r.side.ctpWin[u.i] = u.prev; }
   else r[u.key][u.pi][u.i] = u.prev;
   r.cur = u.i; r.updated = Date.now(); save('round');
