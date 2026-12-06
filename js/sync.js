@@ -117,11 +117,11 @@ function mergeRemote(j) {
   for (const x of j.players || []) {
     let rp; try { rp = JSON.parse(x.json); } catch (e) { continue; }
     if (!rp || typeof rp.key !== 'string') continue;
-    rp = { key: rp.key.slice(0, 40), name: strOf(rp.name).slice(0, 40), official: numOr(rp.official) == null ? '' : String(numOr(rp.official)), removed: !!rp.removed, into: strOf(rp.into).slice(0, 40), updated: numOr(rp.updated, 0) };
+    rp = { key: rp.key.slice(0, 40), name: strOf(rp.name).slice(0, 40), official: numOr(rp.official) == null ? '' : String(numOr(rp.official)), removed: !!rp.removed, into: strOf(rp.into).slice(0, 40), bio: strOf(rp.bio).replace(/\s+/g, ' ').trim().slice(0, BIO_MAX), updated: numOr(rp.updated, 0) };
     if (!rp.key || badId(rp.key)) continue;
     const lp = S.roster.find(p => p.key === rp.key);
-    if (!lp) S.roster.push({ key: rp.key, name: rp.name, official: rp.official || '', removed: !!rp.removed, into: rp.into || undefined, updated: rp.updated, pushed: rp.updated });
-    else if ((rp.updated || 0) > (lp.updated || 0)) Object.assign(lp, { name: rp.name, official: rp.official || '', removed: !!rp.removed, into: rp.into || undefined, updated: rp.updated, pushed: rp.updated });
+    if (!lp) S.roster.push({ key: rp.key, name: rp.name, official: rp.official || '', removed: !!rp.removed, into: rp.into || undefined, bio: rp.bio || undefined, updated: rp.updated, pushed: rp.updated });
+    else if ((rp.updated || 0) > (lp.updated || 0)) Object.assign(lp, { name: rp.name, official: rp.official || '', removed: !!rp.removed, into: rp.into || undefined, bio: rp.bio || undefined, updated: rp.updated, pushed: rp.updated });
   }
   sortRounds(); rosterSync();
 }

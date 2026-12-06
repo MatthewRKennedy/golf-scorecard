@@ -21,6 +21,31 @@ const NUMW = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eigh
 const crew = (n, w = 'men') => (NUMW[n] || n) + ' ' + (n === 1 ? w.replace(/men$/, 'man').replace(/s$/, '') : w);
 const bucks = m => { const a = Math.abs(m); return (a % 1 ? a.toFixed(2) : String(a)) + (a === 1 ? ' buck' : ' bucks'); };
 const capFirst = t => t.replace(/(^|[.!?]\s+)the scorekeeper/g, (m, p) => p + 'The scorekeeper');
+// The short bio the group wrote for a player (Players → the player → About), following renames. '' when none.
+function bioOf(name) {
+  let p = S.roster.find(x => x.key === pkey(name));
+  for (let k = 0; k < 6 && p && p.removed && p.into; k++) { const into = p.into; p = S.roster.find(x => x.key === into); }
+  return p && typeof p.bio === 'string' ? p.bio.trim().slice(0, BIO_MAX) : '';
+}
+const anWord = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
+const JOBS = 'lawyer|attorney|doctor|surgeon|dentist|accountant|teacher|professor|cop|police officer|contractor|builder|engineer|banker|salesman|pilot|nurse|firefighter|plumber|electrician|realtor|mechanic|farmer|pastor|preacher|priest|chef|consultant|programmer|developer|manager|financial advisor|insurance agent|truck driver|trucker|architect|pharmacist|judge|coach';
+// After everyone has had a line: up to two more, from the bios of players whose line wasn't about their bio.
+function bioExtras(ps, lines, bioUsed) {
+  ps.filter(p => p.bio && !bioUsed.has(p.name)).slice(0, 2).forEach(p => { const j = bioJokes(p.name, p.bio); if (j.length) { bioUsed.add(p.name); lines.push(pickOne(j)); } });
+}
+// The built-in joke book can't read a bio like the AI can, so it picks out a few things: age, retired, job, grandkids, divorced.
+function bioJokes(n, bio) {
+  const b = String(bio || ''), out = [];
+  const age = (b.match(/\b(\d{2})[\s-]*(?:years?[\s-]*old|yrs?[\s-]*old|y\/?o)\b/i) || b.match(/\baged?\s*:?\s*(\d{2})\b/i) || b.match(/(?:^|,)\s*(\d{2})\s*(?=,|$)/) || [])[1];
+  if (age && +age >= 18) out.push(pickOne([`${n} is ${age} years old. That's ${age} years of practice, and this is what it looks like.`, `${n}, ${age} years on this earth and you still play like you found the clubs this morning.`, `${n} is ${age}. At this rate he'll break a hundred at his own funeral.`]));
+  const retired = /\bretired\b/i.test(b);
+  if (retired) out.push(pickOne([`${n} is retired. All the time in the world to practise, and this is the best he can do.`, `${n} is retired and golfs five days a week. Imagine being this bad at your only job.`]));
+  const job = (b.match(new RegExp('\\b(' + JOBS + ')s?\\b', 'i')) || [])[1];
+  if (job) out.push(retired ? `${n} used to be ${anWord(job.toLowerCase())}. God help his old clients if he worked the way he putts.` : pickOne([`${n} is ${anWord(job.toLowerCase())}. God help his clients if he works the way he putts.`, `${n} is ${anWord(job.toLowerCase())}, so at least somebody pays him to do something. It sure as hell isn't golf.`]));
+  if (/\bgrand(?:kids?|children|sons?|daughters?|father|pa|dad)\b/i.test(b)) out.push(`${n} has grandkids, and every one of them could beat him. Even the baby.`);
+  if (/\bdivorced\b/i.test(b)) out.push(`${n} is divorced. After watching him putt, we understand.`);
+  return out;
+}
 
 // A different narrator from the last two rounds.
 function pickNarrator() {
@@ -51,6 +76,7 @@ function roundFacts(r) {
     if (r.stats && st.pHoles) Object.assign(o, { putts: st.putts, three_putts: r.p[pi].filter(v => v != null && v >= 3).length });
     if (r.stats && st.firN) o.fairways = `${st.fir} of ${st.firN}`;
     if (r.stats && st.girN) o.greens_in_regulation = `${st.gir} of ${st.girN}`;
+    const bio = bioOf(p.name); if (bio) o.bio = bio;
     return o;
   });
   const hole_by_hole = r.holes.map((h, i) => {
@@ -116,6 +142,7 @@ function localRoast(f, narr) {
     if (top && top.skins) say([top.name], pickOne([`${top.name} took ${sk(top.skins)} and will be insufferable about it until Christmas.`, `${top.name} grabbed ${sk(top.skins)} like a raccoon in a dumpster.`]));
     if (mo && mo.money < 0) say([mo.name], `${mo.name} paid out ${bucks(mo.money)}. That's not golf, that's a fucking charitable donation.`);
   }
+  ps.forEach(p => { if (p.bio) { const j = bioJokes(p.name, p.bio); if (j.length) say([p.name], pickOne(j)); } });
   // spread it around: everyone gets roasted, nobody gets more than two jokes, about 30 seconds in all
   const lines = [], count = dict();
   const take = c => { lines.push(c.text); count[c.who] = (count[c.who] || 0) + 1; };
@@ -241,6 +268,7 @@ function holeFacts(r, i) {
       const rc = recv(r, pi)[i]; if (rc) o.strokes_received_here = rc;
       if (r.stats && x.putts != null) o.putts = x.putts;
       if (r.stats && x.fw != null) o.fairway = x.fw ? 'hit' : 'missed';
+      const bio = bioOf(p.name); if (bio) o.bio = bio;
       return o;
     }),
     running_totals: r.players.map((p, pi) => { const t = totals(r, pi, 0, i + 1), o = { name: spoken(p.name), to_par: t.toPar, thru: t.thru }; if (SK) { o.skins = SK.total[pi]; if (SK.money) o.money = SK.money[pi]; } return o; }) };
@@ -332,7 +360,13 @@ function preFacts(r) {
   const keys = r.players.map(p => pkey(p.name));
   const past = S.rounds.filter(x => x.id !== r.id && x.players.filter(p => keys.includes(pkey(p.name))).length >= Math.min(2, keys.length))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  if (!past.length) return null;
+  const skinsToday = skinsOn(r) ? (amt(r.skins.value) > 0 ? `${dollars(amt(r.skins.value))} a skin` : 'skins, no money') : 'no skins';
+  if (!past.length) {
+    // no history together yet: a first-tee roast is still possible from what the group wrote about them
+    const ps = r.players.map((p, j) => { const o = { name: spoken(p.name), note: 'first round with this group' }, bio = bioOf(p.name), ix = indexFor(keys[j]);
+      if (bio) o.bio = bio; if (ix) o.handicap_index = Math.round(ix.v * 10) / 10; if (hasStrokes(p) && hval(p.strokes)) o.strokes_today = hval(p.strokes); return o; });
+    return ps.some(o => o.bio) ? { course_today: r.courseName, holes_today: r.holes.length, rounds_together: 0, skins_today: skinsToday, players: ps } : null;
+  }
   const lowWins = dict();
   past.forEach(x => {
     const g = x.players.map((p, pi) => ({ k: pkey(p.name), t: totals(x, pi) })).filter(o => keys.includes(o.k) && o.t.thru === x.holes.length);
@@ -341,7 +375,8 @@ function preFacts(r) {
   });
   const players = r.players.map((p, j) => {
     const k = keys[j], recs = past.map(x => ({ x, pi: x.players.findIndex(q => pkey(q.name) === k) })).filter(o => o.pi >= 0);
-    const o = { name: spoken(p.name), rounds_with_this_group: recs.length };
+    const o = { name: spoken(p.name), rounds_with_this_group: recs.length }, bio = bioOf(p.name);
+    if (bio) o.bio = bio;
     if (hasStrokes(p) && hval(p.strokes)) o.strokes_today = hval(p.strokes);
     const ix = indexFor(k); if (ix) o.handicap_index = Math.round(ix.v * 10) / 10;
     if (!recs.length) return Object.assign(o, { note: 'new to this group' });
@@ -369,7 +404,7 @@ function preFacts(r) {
   const last = past[0], lk = last.players.map(p => pkey(p.name)), SK = skinsOn(last) ? skinsCalc(last) : null;
   const lastRound = { date: last.date, course: last.courseName, results: last.players.map((p, pi) => { const t = totals(last, pi), x = { name: spoken(p.name), gross: t.thru ? t.g : null }, m = roundMoney(last); if (SK) x.skins = SK.total[pi]; if (m) x.money = m[pi]; return x; }).filter((_, pi) => keys.includes(lk[pi])) };
   return { course_today: r.courseName, holes_today: r.holes.length, rounds_together: past.length, first_round_together: past[past.length - 1].date, at_this_course_before: past.filter(x => x.courseId === r.courseId).length,
-    skins_today: skinsOn(r) ? (amt(r.skins.value) > 0 ? `${dollars(amt(r.skins.value))} a skin` : 'skins, no money') : 'no skins', players, last_round: lastRound };
+    skins_today: skinsToday, players, last_round: lastRound };
 }
 const PRE_OPEN = {
   commentator: n => `Good morning, and welcome to round ${n} of this long-running tragedy.`,
@@ -385,13 +420,17 @@ function localPre(f, narr) {
   const champ = ps.filter(p => p.lowest_score_in_group).sort((a, b) => b.lowest_score_in_group - a.lowest_score_in_group)[0];
   if (champ) say(champ.name, `${champ.name} has had the low round ${champ.lowest_score_in_group} time${champ.lowest_score_in_group > 1 ? 's' : ''} and has mentioned it every single day since.`);
   ps.filter(p => p.nemesis_hole_today).forEach(p => say(p.name, `${p.name}, hole ${p.nemesis_hole_today.hole} is waiting for you. It owns your ass.`));
+  const bioUsed = new Set();
+  ps.filter(p => p.bio).forEach(p => { const j = bioJokes(p.name, p.bio); if (j.length && !used.has(p.name)) { bioUsed.add(p.name); say(p.name, pickOne(j)); } });
   ps.filter(p => /worse/.test(p.trend || '')).forEach(p => say(p.name, `${p.name}'s game is getting worse every round. Somebody stage an intervention.`));
   ps.filter(p => p.worst_hole_ever).forEach(p => say(p.name, `Remember ${p.name}'s ${p.worst_hole_ever.score} on a par ${p.worst_hole_ever.par}? We do. We always will.`));
   ps.filter(p => p.average_18).forEach(p => say(p.name, `${p.name} averages ${Math.round(p.average_18)}. Today, sadly, will be no different.`));
   const fill = shuffle([n => `${n}, you're here too. Try not to embarrass yourself. Again.`, n => `${n}, the bar is on the floor. Try not to trip over it.`, n => `${n} is here, God knows why.`, n => `${n}, we're all praying for you. Mostly for your ball.`]);
   const fresh = shuffle([n => `And ${n} is new. Welcome, sucker.`, n => `Fresh meat today: ${n}. Hide your wallet.`, n => `${n} is new here. Nobody warned you, did they?`]);
   ps.forEach((p, i) => say(p.name, p.note ? fresh[i % fresh.length](p.name) : fill[i % fill.length](p.name)));
-  return capFirst([(PRE_OPEN[narr] || PRE_OPEN.commentator)(f.rounds_together + 1, ps.length), ...lines].join(' '));
+  bioExtras(ps, lines, bioUsed);
+  const open = f.rounds_together ? (PRE_OPEN[narr] || PRE_OPEN.commentator)(f.rounds_together + 1, ps.length) : `Ladies and gentlemen, ${crew(ps.length)} tee it up together for the very first time. God help us.`;
+  return capFirst([open, ...lines].join(' '));
 }
 // Called when a round starts. Only if these players have history together; runs in the background.
 function preLeft(r) {

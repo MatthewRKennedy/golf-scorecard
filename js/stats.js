@@ -53,7 +53,7 @@ function playersView() {
 <span class="r">${ix ? ix.v.toFixed(1) : '–'}<small class="mute"> ${ix ? (ix.src === 'official' ? 'official' : 'index') : 'no index'}</small></span></a></li>`;
   }).join('');
   app.innerHTML = `<div class="wrap">${tabs('players')}<h1>Players &amp; handicaps</h1>
-<p class="mute">Handicap index is worked out like the World Handicap System: the best 8 of your last 20 score differentials (fewer when you have fewer rounds), using each course's rating and slope. It's an estimate, not an official index. Enter an official index on a player's page to use that instead.</p>
+<p class="mute">Handicap index is worked out like the World Handicap System: the best 8 of your last 20 score differentials (fewer when you have fewer rounds), using each course's rating and slope. It's an estimate, not an official index. Enter an official index on a player's page to use that instead.</p>${canEdit() ? '<p class="mute">Tap a player to add a short bio (age, job, habits, running jokes). The roasts use it.</p>' : ''}
 ${ps.length ? `<ul class="list">${rows}</ul>` : ''}
 ${canEdit() ? '<form id="addpf" class="search"><input type="text" id="newp" placeholder="Add a player by name" aria-label="New player name" autocomplete="off"><button class="btn dark">Add</button></form>' : ''}${syncLine()}</div>`;
 }
@@ -79,6 +79,10 @@ ${skins.length ? tile('Skins won', skins.reduce((a, x) => a + x.skins, 0), `in $
 </div>
 ${!canEdit() ? (off ? `<p class="panel">Official handicap index: <b>${esc(off)}</b> <span class="mute small">(used for round setup instead of the calculated index)</span></p>` : '') : `<form id="offf" class="panel" data-k="${esc(key)}"><label class="f" for="offi">Official handicap index (optional)</label><div class="search" style="margin:0"><input type="text" inputmode="decimal" id="offi" value="${esc(off)}" placeholder="${ix != null ? 'Calculated: ' + ix.toFixed(1) : 'e.g. 12.4'}"><button class="btn dark">Save</button></div>
 <p class="mute small" style="margin:6px 0 0">If set, round setup uses this instead of the calculated index. Leave blank to use the calculated one.</p></form>`}
+${canEdit() ? `<form id="biof" class="panel" data-k="${esc(key)}"><label class="f" for="biot"><b>About ${esc(p.name)}</b> (for the roasts)</label>
+<textarea id="biot" rows="3" maxlength="${BIO_MAX}" placeholder="e.g. 62 years old, retired dentist, three grandkids, slices everything, never buys a round">${esc(p.bio || '')}</textarea>
+<p class="mute small" style="margin:6px 0 10px">Age, job, family, habits, running jokes: the roasts use whatever you write here. Everyone in your group can see it. Up to ${BIO_MAX} characters.</p><button class="btn dark">Save</button></form>`
+ : p.bio ? `<section class="panel"><h3>About ${esc(p.name)}</h3><p style="margin:0">${esc(p.bio)}</p></section>` : ''}
 <p><a class="btn" href="#trends" data-a="trendfor" data-k="${esc(key)}">See ${esc(p.name)}'s trends</a></p>
 ${canEdit() ? `<details class="panel"><summary>Rename or merge</summary><form id="renf" data-k="${esc(key)}"><label class="f" for="rn">New name. Use another player's name to merge the two (for example "Dave" and "Dave S").</label><div class="search" style="margin:0"><input type="text" id="rn" list="rlist" value="${esc(p.name)}" autocomplete="off"><button class="btn dark">Save</button></div></form>${rosterList()}</details>` : ''}
 ${Object.keys(byCourse).length ? `<h2>By course</h2><div class="scroll" tabindex="0" aria-label="Table, scrolls sideways"><table class="grid"><thead><tr><th>Course</th><th>Rounds</th><th>Avg 18</th><th>Best</th><th>± par / 18</th></tr></thead><tbody>
@@ -208,9 +212,9 @@ async function renamePlayer(oldKey, name) {
   S.rounds.forEach(r => { let hit = false; r.players.forEach(p => { if (pkey(p.name) === oldKey) { p.name = into ? into.name : name; hit = true; } }); if (hit) { stamp(r); if (!S.outbox.includes(r.id)) S.outbox.push(r.id); } });
   if (S.round) S.round.players.forEach(p => { if (pkey(p.name) === oldKey) p.name = into ? into.name : name; });
   // the old name points at the new one, so a round still carrying it (from a phone that hasn't synced) follows
-  if (into) { if (!into.official && old.official) into.official = old.official; stamp(into); Object.assign(old, { removed: true, into: into.key }); stamp(old); }
+  if (into) { if (!into.official && old.official) into.official = old.official; if (!into.bio && old.bio) into.bio = old.bio; stamp(into); Object.assign(old, { removed: true, into: into.key }); stamp(old); }
   else if (nk === oldKey) { old.name = name; stamp(old); }
-  else { Object.assign(old, { removed: true, into: nk }); stamp(old); S.roster.push({ key: nk, name, official: old.official || '', updated: Date.now() }); }
+  else { Object.assign(old, { removed: true, into: nk }); stamp(old); S.roster.push(Object.assign({ key: nk, name, official: old.official || '', updated: Date.now() }, old.bio ? { bio: old.bio } : {})); }
   S.players.forEach(p => { if (pkey(p.name) === oldKey) p.name = into ? into.name : name; });
   save('rounds', 'roster', 'outbox', 'round', 'players'); syncNow(true);
   toast(into ? 'Players merged' : 'Player renamed'); go('player-' + encodeURIComponent(into ? into.key : nk));
@@ -227,9 +231,16 @@ document.addEventListener('change', e => {
   trendsView();
 });
 document.addEventListener('submit', e => {
-  if (['addpf', 'renf', 'offf'].includes(e.target.id) && !canEdit()) { e.preventDefault(); return toast(VIEW_ONLY); }
+  if (['addpf', 'renf', 'offf', 'biof'].includes(e.target.id) && !canEdit()) { e.preventDefault(); return toast(VIEW_ONLY); }
   if (e.target.id === 'addpf') { e.preventDefault(); const n = document.getElementById('newp').value.trim(); if (n) { rosterAdd(n); playersView(); } }
   if (e.target.id === 'renf') { e.preventDefault(); renamePlayer(e.target.dataset.k, document.getElementById('rn').value); }
+  if (e.target.id === 'biof') {
+    e.preventDefault(); const p = S.roster.find(x => x.key === e.target.dataset.k); if (!p) return;
+    const v = document.getElementById('biot').value.replace(/\s+/g, ' ').trim().slice(0, BIO_MAX);
+    if (v === (p.bio || '')) return toast('Nothing changed');
+    if (v) p.bio = v; else delete p.bio;
+    stamp(p); save('roster'); toast(v ? 'Saved. The roasts will use it.' : 'Bio removed'); syncNow(true); playerView(p.key);
+  }
   if (e.target.id === 'offf') {
     e.preventDefault(); const p = S.roster.find(x => x.key === e.target.dataset.k), v = document.getElementById('offi').value.trim();
     const x = numIn(v); // "+2.1" is a plus index, saved as −2.1

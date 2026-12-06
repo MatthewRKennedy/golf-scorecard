@@ -165,7 +165,7 @@ function seasonFacts(rs, tb) {
   return { period: seasonLabel(), rounds: rs.length, most_played_course: Object.entries(courses).sort((a, b) => b[1] - a[1])[0]?.[0],
     players: tb.map(x => ({ name: spoken(x.name), rounds: x.n, average_18: x.avg != null ? Math.round(x.avg * 10) / 10 : undefined, best_18: x.best ? x.best.g : undefined,
       worst_18: x.s18.length ? Math.max(...x.s18.map(q => q.g)) : undefined, low_rounds_won: x.wins, skins: x.skins || undefined, money: x.paid ? x.money : undefined, birdies: x.birdies,
-      worst_hole: x.worst && x.worst.over >= 3 ? { score: x.worst.score, par: x.worst.par, hole: x.worst.hole, course: x.worst.course } : undefined })) };
+      worst_hole: x.worst && x.worst.over >= 3 ? { score: x.worst.score, par: x.worst.par, hole: x.worst.hole, course: x.worst.course } : undefined, bio: bioOf(x.name) || undefined })) };
 }
 const SEASON_OPEN = {
   commentator: p => `${p}. A season of golf, if one can call it that.`, shockjock: p => `${p} is in the books, people, and it was a disaster!`,
@@ -181,8 +181,11 @@ function localSeason(f, narr) {
   const blow = ['That\'s not a score, that\'s a phone number.', 'Jesus wept, and so did his playing partners.', 'The groundskeeper still talks about it.', 'Somebody call his priest.'];
   const meh = ['Consistently mediocre, God bless him.', 'Not good, not terrible, just sad.', 'Steady as a drunk on a golf cart.'];
   ps.filter(p => p.worst_hole).forEach(p => say(p.name, `${p.name} made ${an(p.worst_hole.score)} on a par ${p.worst_hole.par} at ${p.worst_hole.course}. ${blow.shift() || 'Unforgettable.'}`));
+  const bioUsed = new Set();
+  ps.filter(p => p.bio).forEach(p => { const j = bioJokes(p.name, p.bio); if (j.length && !used.has(p.name)) { bioUsed.add(p.name); say(p.name, pickOne(j)); } });
   ps.filter(p => p.average_18).forEach(p => say(p.name, `${p.name} averaged ${Math.round(p.average_18)}. ${meh.shift() || 'Thrilling.'}`));
   ps.forEach(p => say(p.name, `${p.name} played ${p.rounds} round${p.rounds > 1 ? 's' : ''} and nobody noticed.`));
+  bioExtras(ps, lines, bioUsed);
   const per = f.period === 'All time' ? 'the whole sorry history' : f.period;
   return capFirst([(SEASON_OPEN[narr] || SEASON_OPEN.commentator)(per, ps.length).replace(/^./, c => c.toUpperCase()), `${f.rounds} round${f.rounds === 1 ? '' : 's'}.`, ...lines, 'Same time next year, ladies.'].join(' '));
 }

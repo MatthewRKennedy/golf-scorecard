@@ -222,6 +222,7 @@ const courseHole = (r, i) => { const c = S.courses[r.courseId]; return c && c.ho
 
 /* ---------- players, stats and handicaps ---------- */
 const pkey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const BIO_MAX = 300; // a player's "About" line for the roasts
 function rosterAdd(name) {
   const k = pkey(name); if (!k || badId(k)) return null;
   let p = S.roster.find(x => x.key === k);
