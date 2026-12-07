@@ -32,10 +32,14 @@ function holeAt(r, fix) {
 const courseHasMap = r => { const c = S.courses[r.courseId]; return !!(c && c.holes.some(h => h.geom && h.geom.length > 1)); };
 const GPS = { last: -1, seen: 0, offer: -1, dismissed: -1 };
 const holeDone = (r, i) => r.s.every(s => s[i] != null);
+// GPS readings in a row before the app believes you've moved: 3 for the next hole in order, 5 for any other,
+// because a wobbly reading near a neighbouring fairway can look like it for a moment (tests/resilience.js measures
+// this on Merion East's real map: no wrong move with a typical 15 m wobble, the next tee found in about 3 readings).
+const gpsNeed = (r, i) => i === r.cur + 1 ? 3 : 5;
 function gpsHole(r, fix) {
   const i = holeAt(r, fix);
   if (i === GPS.last) GPS.seen++; else { GPS.last = i; GPS.seen = 1; }
-  if (GPS.seen < 2 || i < 0 || i === r.cur) { if (i === r.cur && GPS.offer >= 0) { GPS.offer = -1; renderGpsBar(); } return; }
+  if (GPS.seen < gpsNeed(r, i) || i < 0 || i === r.cur) { if (i === r.cur && GPS.offer >= 0) { GPS.offer = -1; renderGpsBar(); } return; }
   if (holeDone(r, r.cur) && !holeDone(r, i)) {
     holeLeft(r, r.cur); r.cur = i; save('round'); GPS.offer = -1; views.hole(); window.scrollTo(0, 0); toast(`GPS: you're on hole ${r.holes[i].n}`);
     return;
@@ -391,7 +395,7 @@ function renderNear() {
   }
   if (F.status === 'error') { el.innerHTML = `<div class="panel"><p>${esc(F.msg)}</p><button class="btn" data-a="relocate">Try again</button></div>`; return; }
   if (!F.list.length) { el.innerHTML = `<div class="panel"><p>No golf courses found within 10 km of you. Search by name below, or photograph the scorecard.</p><button class="btn" data-a="relocate">Try again</button></div>`; return; }
-  el.innerHTML = `<h3>Near you</h3>${F.list.fallback === 'pending' ? '<p class="mute small"><span class="spin"></span>Still checking which course you\'re standing on. Pick yours now if you see it.</p>' : F.list.fallback ? '<p class="mute small">The course map servers are down right now, so this list comes from OpenStreetMap\'s place search and can\'t tell which course you\'re standing on. Pick yours: if its hole map won\'t load, you get a blank scorecard to fill in, or photograph the scorecard.</p>' : ''}<ul class="list">${F.list.slice(0, 12).map((c, i) => `<li><button class="item" data-a="near" data-i="${i}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${c.inside ? "You're on this course" : kmOrMi(c.d) + ' away'}</span></span>${c.inside ? '<span class="tag">Here</span>' : '<span aria-hidden="true">›</span>'}</button></li>`).join('')}</ul>
+  el.innerHTML = `<h3>Near you</h3>${F.list.fallback === 'pending' ? '<p class="mute small"><span class="spin"></span>Still checking which course you\'re standing on. Pick yours now if you see it.</p>' : F.list.fallback ? `<p class="mute small">The course map servers are down right now, so this list comes from OpenStreetMap's place search${F.list.some(c => c.inside) ? '' : " and can't tell which course you're standing on"}. Pick yours: if its hole map won't load, you get a blank scorecard to fill in, or photograph the scorecard.</p>` : ''}<ul class="list">${F.list.slice(0, 12).map((c, i) => `<li><button class="item" data-a="near" data-i="${i}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${c.inside ? "You're on this course" : kmOrMi(c.d) + ' away'}</span></span>${c.inside ? '<span class="tag">Here</span>' : '<span aria-hidden="true">›</span>'}</button></li>`).join('')}</ul>
 <p><button class="btn ghost" data-a="relocate">↻ Refresh location</button></p>`;
 }
 function renderRes() {
@@ -406,7 +410,7 @@ async function locateNear() {
   const run = F.run = (F.run || 0) + 1, mine = () => F.run === run;
   F.status = 'locating'; renderNear();
   try {
-    const [la, lo] = await locate();
+    const [la, lo] = await Promise.race([locate(), nap(45000).then(() => { throw new Error("Couldn't get your location. Check that Location is on, then tap Try again, or search by name below."); })]);
     if (!mine()) return;
     F.status = 'searching'; F.slow = false; renderNear();
     // Two lookups at once: the place search answers in a second or two; the map servers (which know the course
@@ -560,7 +564,7 @@ const acts = {
     if (!S.sync.url || !S.sync.admin) return toast('Reading a scorecard photo uses the AI through your group\'s Google Sheet: set up Shared history, sign in as admin and add an Anthropic key first. Or type the scorecard in.');
     if (navigator.onLine === false) return toast("You're offline. Reading a scorecard photo needs a signal.");
     const inp = document.getElementById('camf'); if (!inp) return;
-    inp.value = ''; inp.click();
+    inp.value = ''; S.picking = Date.now(); inp.click();
   },
   span: b => { S.setup.span = b.dataset.v; autoStrokes(S.setup.players); save('setup'); views.setup(); },
   tee: b => { S.setup.tee = b.dataset.v; prefill(S.setup); save('setup'); views.setup(); },
@@ -750,6 +754,7 @@ async function scanPhoto(file) {
   const from = location.hash;
   app.innerHTML = '<div class="wrap"><p class="panel"><span class="spin"></span>Reading the scorecard… This takes about half a minute.</p></div>';
   let k = null, msg = '';
+  S.scanning = true;
   try {
     const image = await shrinkPhoto(file);
     const j = await sheetApi(S.sync.url, S.sync.key, { action: 'scancard', admin: S.sync.admin, image, mime: 'image/jpeg' }, 150000);
@@ -759,6 +764,7 @@ async function scanPhoto(file) {
     msg = err.code === 'nokey' ? 'Reading a scorecard needs an Anthropic API key: add one under Shared history → Admin.'
       : err.code === 'viewonly' ? VIEW_ONLY : "Couldn't read the scorecard (" + err.message + ').';
   }
+  S.scanning = false;
   if (location.hash !== from) { if (msg) toast(msg); return; } // they went somewhere else while it was reading
   if (!k) { toast(msg); return route(); }
   let cid = editCid(), fixed = !!S.round;
@@ -768,7 +774,10 @@ async function scanPhoto(file) {
   toast(`Read ${r.filled} hole${r.filled === 1 ? '' : 's'}. Check them against the card, then tap Save scorecard.`);
   if (location.hash === '#edit') views.edit(); else go('edit');
 }
-app.addEventListener('change', e => { if (e.target.id === 'camf' && e.target.files && e.target.files[0]) scanPhoto(e.target.files[0]); });
+app.addEventListener('change', e => { if (e.target.id === 'camf') { S.picking = 0; if (e.target.files && e.target.files[0]) scanPhoto(e.target.files[0]); } });
+app.addEventListener('cancel', e => { if (e.target.id === 'camf') S.picking = 0; }, true);
+// taking the photo hides the app; an app update waiting to load must not reload it then, or the photo is lost
+const picking = () => S.picking && Date.now() - S.picking < 10 * 60e3;
 
 let installEvt = null;
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -779,8 +788,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   // a new version took over: reload when nobody is mid-hole (on the home screen, or the app is in the background)
   let had = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) S.updateReady = true; had = true; if (document.hidden) location.reload(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && S.updateReady) location.reload(); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) S.updateReady = true; had = true; if (document.hidden && !picking() && !S.scanning) location.reload(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && S.updateReady && !picking() && !S.scanning) location.reload(); });
 }
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 Object.assign(views, statViews, syncViews, { season: seasonView });

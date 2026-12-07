@@ -1,0 +1,8 @@
+{
+ "recorded": "2026-12-07",
+ "url": "https://overpass.private.coffee/api/interpreter",
+ "query": "[out:json][timeout:25];\nis_in(39.985,-75.255)->.a;\narea.a[\"leisure\"=\"golf_course\"]->.in;\n(way(pivot.in);relation(pivot.in);)->.inside;\n(way[\"leisure\"=\"golf_course\"](around:10000,39.985,-75.255);relation[\"leisure\"=\"golf_course\"](around:10000,39.985,-75.255););\nout tags bb;\nmake sep;\nout;\n.inside out tags bb;",
+ "status": 200,
+ "contentType": "text/html; charset=utf-8",
+ "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\"\n    \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"en\" lang=\"en\">\n<head>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\" lang=\"en\"/>\n  <title>OSM3S Response</title>\n</head>\n<body>\n\n<p>The data included in this document is from www.openstreetmap.org. The data is made available under ODbL.</p>\n<p><strong style=\"color:#FF0000\">Error</strong>: runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base Unix_Socket::7 </p>\n\n</body>\n</html>\n"
+}

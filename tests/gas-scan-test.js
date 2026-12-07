@@ -5,11 +5,26 @@ const P = o => b.post(JSON.stringify(o)), A = o => P(Object.assign({ key: 'birdi
 const ok = (n, c, x = '') => { console.log(c ? 'PASS' : 'FAIL', n, x); if (!c) process.exitCode = 1; };
 const CARD = { readable: true, name: 'Maple Hollow', units: 'yards', tees: [{ name: 'Blue', rating: 71.2, slope: 128 }], holes: [{ n: 1, par: 4, hcp: 7, lengths: [380] }], note: '' };
 let mode = '';
+// how the Claude API fails in real life
+const apiErr = (code, type, message) => () => ({ code, text: JSON.stringify({ type: 'error', error: { type, message } }) });
+const FAILS = {
+  429: apiErr(429, 'rate_limit_error', 'Number of request tokens has exceeded your per-minute rate limit'),
+  529: apiErr(529, 'overloaded_error', 'Overloaded'),
+  credit: apiErr(400, 'invalid_request_error', 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'),
+  400: apiErr(400, 'invalid_request_error', 'messages.0.content.0.image.source.base64: invalid base64 data'),
+  500: apiErr(500, 'api_error', 'Internal server error'),
+  maxtok: () => ({ code: 200, text: JSON.stringify({ stop_reason: 'max_tokens', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"readable":true,"name":"Maple","holes":[{"n":1,' }] }) }),
+  throw: () => { throw new Error('Exception: Address unavailable: https://api.anthropic.com/v1/messages'); },
+  timeout: () => { throw new Error('Exception: Timeout: https://api.anthropic.com/v1/messages'); },
+  html: () => ({ code: 200, text: '<html><body>upstream connect error or disconnect/reset before headers</body></html>' })
+};
+const readable = r => r && r.ok === false && typeof r.error === 'string' && r.error.length > 5 && r.error.length < 120 && !/[{}<>]|Exception|https?:|\n/.test(r.error);
 b.net.handler = (url, o) => {
   if (!url.includes('api.anthropic.com')) return { code: 500, text: '' };
   if (mode === '401') return { code: 401, text: '{"error":{"message":"invalid x-api-key"}}' };
   if (mode === 'junk') return { code: 200, text: JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'not json' }] }) };
   if (mode === 'refuse') return { code: 200, text: JSON.stringify({ stop_reason: 'refusal', content: [] }) };
+  if (FAILS[mode]) return FAILS[mode]();
   return { code: 200, text: JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(CARD) }] }) };
 };
 const IMG = Buffer.from('fake jpeg bytes').toString('base64');
@@ -31,9 +46,16 @@ ok('scorer can read a scorecard too', (() => { A({ newScorer: 'scorer1' }); retu
 mode = '401'; ok('bad key reported', A({ action: 'scancard', image: IMG }).code === 'badkey');
 mode = 'junk'; ok('unreadable reply reported', /unreadable/.test(A({ action: 'scancard', image: IMG }).error));
 mode = 'refuse'; ok('refusal reported', A({ action: 'scancard', image: IMG }).code === 'refusal');
+for (const [m, want] of [['429', /busy/], ['529', /busy/], ['credit', /out of credit/], ['400', /turned the request down/], ['500', /problems/], ['maxtok', /ran out of room.*nine/], ['throw', /could not reach/], ['timeout', /too long/], ['html', /unreadable/]]) {
+  mode = m; const r = A({ action: 'scancard', image: IMG });
+  ok('Claude ' + m + ' -> short plain error', readable(r) && want.test(r.error), JSON.stringify(r));
+}
+mode = ''; ok('works again after the failures', A({ action: 'scancard', image: IMG }).ok);
+ok('scorecard reading asks for up to 16000 tokens (thinking counts toward it)', JSON.parse(b.net.calls.filter(c => c.url.includes('anthropic')).pop().o.payload).max_tokens === 16000);
 mode = '';
 let last; for (let i = 0; i < 40; i++) last = A({ action: 'scancard', image: IMG });
 ok('hourly cap', last.code === 'busy' && /scorecards/.test(last.error));
 ok('roasts still work after the refactor', (() => { b.net.handler = () => ({ code: 200, text: JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Dave, eighty-eight.' }] }) });
   P({ key: 'birdies', admin: 'eagle123', rounds: [{ id: 'r1', updated: 1, json: JSON.stringify({ id: 'r1', date: '2026-12-01', holes: [{ n: 1, par: 4 }], players: [{ name: 'Dave' }], s: [[4]] }), rows: [] }] });
   const r = A({ action: 'recap', id: 'r1', facts: { course: 'Maple' }, voice: false }); return r.ok && /eighty-eight/.test(r.text); })());
+ok('roasts still ask for 4000 tokens', JSON.parse(b.net.calls.filter(c => c.url.includes('anthropic')).pop().o.payload).max_tokens === 4000);

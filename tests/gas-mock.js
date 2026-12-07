@@ -1,20 +1,73 @@
 // Minimal fake of the Apps Script services Code.gs uses, so the real script can run in Node.
 const fs = require('fs'), vm = require('vm');
-// Sheets stores a leading apostrophe as "this is text", not as part of the value; anything else starting with = is a formula
-const lit = v => typeof v === 'string' && v[0] === "'" ? v.slice(1) : typeof v === 'string' && v[0] === '=' ? '#FORMULA:' + v : v;
+// Cells behave like real Google Sheets: what setValue(s)/appendRow writes is read the way a person typing it would be,
+// unless the cell or its column has plain-text format ('@', from setNumberFormat):
+//   'text -> text (the apostrophe is dropped)          =..., +abc, -abc -> a formula Sheets can't use: #ERROR!
+//   "007", "1e5", "12.50", "-3", "$12.50", "50%", "1,234" -> numbers (15 significant digits, like Sheets)
+//   "2026-12-01", "12/1", "12/1/2026", "9:30" -> Date objects       "true", "FALSE" -> booleans
+// A cell holds at most 50,000 characters: a longer write throws, as Sheets does.
+const CELL_MAX = 50000;
+const NUM = /^[+-]?\$?(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?([eE][+-]?\d+)?%?$/;
+function cell(v, fmt) {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date || Object.prototype.toString.call(v) === '[object Date]') return new Date(v.getTime());
+  if (typeof v === 'number') return !isFinite(v) ? '#NUM!' : fmt === '@' ? String(v) : v;
+  if (typeof v === 'boolean') return fmt === '@' ? String(v).toUpperCase() : v;
+  if (typeof v !== 'string') throw new Error('Cannot convert ' + Object.prototype.toString.call(v) + ' to a cell value.');
+  if (v.length > CELL_MAX) throw new Error('Your input contains more than the maximum of 50000 characters in a single cell.');
+  if (fmt === '@') return v; // plain text: kept exactly (so an apostrophe in front would stay too)
+  if (v[0] === "'") return v.slice(1);
+  const t = v.trim();
+  if (/\d/.test(t) && NUM.test(t)) {
+    let n = Number(t.replace(/[$,%]/g, '')); if (t.endsWith('%')) n /= 100;
+    if (isFinite(n)) return Number(n.toPrecision(15));
+  }
+  if (/^(true|false)$/i.test(t)) return t.toLowerCase() === 'true';
+  let m;
+  if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t)) && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31) return new Date(+m[1], m[2] - 1, +m[3]);
+  if ((m = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(t)) && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31) return new Date(m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : 2026, m[1] - 1, +m[2]);
+  if ((m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(t)) && +m[1] < 24 && +m[2] < 60) return new Date(1899, 11, 30, +m[1], +m[2], +(m[3] || 0));
+  if (/^[=+-]./.test(t)) return '#ERROR!';
+  return v;
+}
+const colNum = s => [...s.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
 function makeSheet(name) {
-  const sh = { name, rows: [], hidden: false, frozen: 0,
+  // rows: stored values; fmts: number formats set on cells; colFmt: formats set on whole columns ('A:C')
+  const sh = { name, rows: [], fmts: [], colFmt: {}, hidden: false, frozen: 0 };
+  const fmtAt = (r, c) => (sh.fmts[r - 1] && sh.fmts[r - 1][c - 1]) || sh.colFmt[c] || '';
+  const put = (r, c, v) => { const x = cell(v, fmtAt(r, c)); while (sh.rows.length < r) sh.rows.push([]); sh.rows[r - 1][c - 1] = x; };
+  const get = (r, c) => { const v = (sh.rows[r - 1] || [])[c - 1]; return v === undefined ? '' : v instanceof Date ? new Date(v.getTime()) : v; };
+  const width = () => Math.max(0, ...sh.rows.map(r => r.length));
+  const range = (r, c, nr, nc) => {
+    if (!(r >= 1 && c >= 1)) throw new Error('Range not found');
+    if (!(nr >= 1)) throw new Error('The number of rows in the range must be at least 1.');
+    if (!(nc >= 1)) throw new Error('The number of columns in the range must be at least 1.');
+    return {
+      setValues: v => {
+        if (!Array.isArray(v) || v.length !== nr || v.some(x => !Array.isArray(x) || x.length !== nc)) throw new Error('The number of rows or columns in the data does not match the range.');
+        v.forEach((row, i) => row.forEach((x, j) => cell(x, fmtAt(r + i, c + j)))); // a bad cell stops the whole write
+        v.forEach((row, i) => row.forEach((x, j) => put(r + i, c + j, x)));
+      },
+      setValue: x => put(r, c, x),
+      getValues: () => { const o = []; for (let i = 0; i < nr; i++) { o.push([]); for (let j = 0; j < nc; j++) o[i].push(get(r + i, c + j)); } return o; },
+      getValue: () => get(r, c),
+      setNumberFormat: f => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) (sh.fmts[r - 1 + i] = sh.fmts[r - 1 + i] || [])[c - 1 + j] = f; },
+      getNumberFormat: () => fmtAt(r, c) || 'General',
+      setFontWeight: () => {} };
+  };
+  Object.assign(sh, {
     getName: () => sh.name, setName: n => { sh.name = n; },
-    getLastRow: () => sh.rows.length,
-    getLastColumn: () => Math.max(0, ...sh.rows.map(r => r.length)),
-    appendRow: r => { sh.rows.push(r.map(lit)); },
-    deleteRow: i => { sh.rows.splice(i - 1, 1); },
-    getDataRange: () => ({ getValues: () => sh.rows.map(r => r.slice()) }),
-    getRange: (r, c, nr, nc) => typeof r === 'string' ? { setNumberFormat: f => { sh.fmt = f; } } : ({
-      setValues: v => { if (v.length !== nr || v.some(x => x.length !== nc)) throw new Error('setValues size mismatch'); for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { sh.rows[r - 1 + i] = sh.rows[r - 1 + i] || []; sh.rows[r - 1 + i][c - 1 + j] = lit(v[i][j]); } },
-      getValues: () => { const o = []; for (let i = 0; i < nr; i++) { o.push([]); for (let j = 0; j < nc; j++) { const v = sh.rows[r - 1 + i][c - 1 + j]; o[i].push(v === undefined ? '' : v); } } return o; },
-      setFontWeight: () => {} }),
-    setFrozenRows: n => { sh.frozen = n; }, hideSheet: () => { sh.hidden = true; } };
+    getLastRow: () => { let n = sh.rows.length; while (n && !sh.rows[n - 1].some(v => v !== '' && v !== undefined)) n--; return n; },
+    getLastColumn: () => width(),
+    appendRow: r => { const at = sh.getLastRow() + 1; r.forEach((x, j) => cell(x, fmtAt(at, j + 1))); r.forEach((x, j) => put(at, j + 1, x)); },
+    deleteRow: i => { if (!(i >= 1 && i <= sh.getLastRow())) throw new Error('Those rows are out of bounds.'); sh.rows.splice(i - 1, 1); sh.fmts.splice(i - 1, 1); },
+    getDataRange: () => ({ getValues: () => { const n = sh.getLastRow(); return n ? range(1, 1, n, Math.max(1, width())).getValues() : [['']]; } }),
+    getRange: (r, c, nr = 1, nc = 1) => {
+      if (typeof r !== 'string') return range(r, c, nr, nc);
+      const m = /^([A-Z]+):([A-Z]+)$/i.exec(r); if (!m) throw new Error('mock: only whole-column ranges like "A:C" are supported');
+      return { setNumberFormat: f => { for (let k = colNum(m[1]); k <= colNum(m[2]); k++) sh.colFmt[k] = f; } };
+    },
+    setFrozenRows: n => { sh.frozen = n; }, hideSheet: () => { sh.hidden = true; } });
   return sh;
 }
 function makeBackend(key, adminPw = 'eagle123') {
@@ -22,7 +75,9 @@ function makeBackend(key, adminPw = 'eagle123') {
   const ss = { getSheetByName: n => sheets.find(s => s.name === n) || null, getSheets: () => sheets,
     insertSheet: n => { const s = makeSheet(n); sheets.push(s); return s; }, getUrl: () => 'https://docs.google.com/spreadsheets/d/FAKE/edit' };
   const ctx = { SpreadsheetApp: { getActiveSpreadsheet: () => ss },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    // set lock.busy = true to make waitLock time out, as it does when another request holds the lock too long
+    LockService: { getScriptLock: () => ({ waitLock() { if (lock.busy) throw new Error('Lock timeout: another process was holding the lock for too long.'); lock.held = true; lock.waits++; },
+      tryLock() { if (lock.busy) return false; lock.held = true; return true; }, hasLock: () => lock.held, releaseLock() { lock.held = false; } }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: s => ({ s, setMimeType() { return this; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: k => { delete props[k]; } }) },
     UrlFetchApp: { fetch: (url, o = {}) => { const r = net.handler(url, o); net.calls.push({ url, o, code: r.code }); return { getResponseCode: () => r.code, getContentText: () => r.text || '', getContent: () => [...(Buffer.isBuffer(r.bytes) ? r.bytes : Buffer.from(r.bytes || ''))] }; } },
@@ -30,12 +85,15 @@ function makeBackend(key, adminPw = 'eagle123') {
     Utilities: { DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       base64Encode: bytes => Buffer.from(bytes.map(b => b & 255)).toString('base64'),
       computeDigest: (alg, str) => [...require('crypto').createHash('sha256').update(str, 'utf8').digest()].map(b => b > 127 ? b - 256 : b) } };
-  const props = {}, cache = {}, net = { calls: [], handler: () => ({ code: 500, text: 'no handler' }) };
+  const props = {}, cache = {}, lock = { busy: false, held: false, waits: 0, leaks: 0 }, net = { calls: [], handler: () => ({ code: 500, text: 'no handler' }) };
   const src = fs.readFileSync(require('path').join(__dirname, '..', 'google-sheet', 'Code.gs'), 'utf8').replace("'change-this-passphrase';", JSON.stringify(key) + ';').replace("'change-this-admin-password';", JSON.stringify(adminPw) + ';');
   vm.createContext(ctx); vm.runInContext(src, ctx);
-  return { sheets, props, cache, net, post: body => JSON.parse(ctx.doPost({ postData: { contents: body } }).s), get: params => JSON.parse(ctx.doGet({ parameter: params }).s) };
+  // Apps Script frees a lock when the request ends; a lock still held then is a bug in Code.gs, counted in lock.leaks
+  const run = f => { const out = f(); if (lock.held) { lock.leaks++; lock.held = false; } return JSON.parse(out.s); };
+  return { sheets, props, cache, net, lock, sheet: n => sheets.find(s => s.name === n) || null,
+    post: body => run(() => ctx.doPost({ postData: { contents: body } })), get: params => run(() => ctx.doGet({ parameter: params })) };
 }
-module.exports = { makeBackend };
+module.exports = { makeBackend, cell, CELL_MAX };
 if (require.main === module) {
   const b = makeBackend('birdies');
   const P = o => b.post(JSON.stringify(o));

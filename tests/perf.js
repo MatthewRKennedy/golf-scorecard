@@ -43,5 +43,13 @@ const BASE = 'http://localhost:8765/', N = +(process.argv[2] || 400);
   console.log(`  first upload: ${Date.now() - t0} ms, ${reqs} requests, ${(bytesUp / 1e6).toFixed(2)} MB up, biggest request ${(maxReq / 1e3).toFixed(0)} KB · err "${st.err}" outbox ${st.outbox} · sheet rounds ${backend.sheets.find(s => s.name === 'Data').rows.length - 1}`);
   reqs = 0; const t1 = Date.now(); await pg.evaluate(() => syncNow(true)); console.log(`  a normal sync afterwards: ${Date.now() - t1} ms, ${reqs} request(s)`);
   console.log('page errors', errs);
+  // limits: a phone is roughly 4x slower than this machine, so 400 ms here is about 1.5 s in the hand
+  const bad = [];
+  rows.forEach(r => { if (r.render > 400) bad.push(`${r.hash} took ${r.render} ms to draw`); if (r.load > 3000) bad.push(`${r.hash} took ${r.load} ms to open`); });
+  if (f.ms > 1000) bad.push(`roast facts took ${f.ms} ms`);
+  if (st.err || st.outbox) bad.push(`first upload left an error "${st.err}" and ${st.outbox} rounds waiting`);
+  if (errs.length) bad.push('page errors: ' + errs.join(' | '));
+  bad.forEach(b => console.log('FAIL ' + b));
+  console.log(bad.length ? 'SOME FAILED' : 'PASS all screens within limits');
   await br.close();
 })();

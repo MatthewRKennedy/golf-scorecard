@@ -1,13 +1,27 @@
 const { makeBackend } = require('./gas-mock.js');
 const b = makeBackend('birdies', 'eagle123');
 const P = o => b.post(JSON.stringify(o)), A = o => P(Object.assign({ key: 'birdies', admin: 'eagle123' }, o));
-const ok = (n, c, x = '') => console.log(c ? 'PASS' : 'FAIL', n, x);
+const ok = (n, c, x = '') => { console.log(c ? 'PASS' : 'FAIL', n, x); if (!c) process.exitCode = 1; };
+// how the Claude API fails in real life
+const apiErr = (code, type, message) => () => ({ code, text: JSON.stringify({ type: 'error', error: { type, message } }) });
+const FAILS = {
+  429: apiErr(429, 'rate_limit_error', 'Number of request tokens has exceeded your per-minute rate limit'),
+  529: apiErr(529, 'overloaded_error', 'Overloaded'),
+  credit: apiErr(400, 'invalid_request_error', 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'),
+  500: apiErr(500, 'api_error', 'Internal server error'),
+  maxtok: () => ({ code: 200, text: JSON.stringify({ stop_reason: 'max_tokens', content: [{ type: 'text', text: 'Dave, you absolute' }] }) }),
+  throw: () => { throw new Error('Exception: Address unavailable: https://api.anthropic.com/v1/messages'); },
+  timeout: () => { throw new Error('Exception: Timeout: https://api.anthropic.com/v1/messages'); },
+  html: () => ({ code: 200, text: '<html><body>502 Bad Gateway</body></html>' })
+};
+const readable = r => r && r.ok === false && typeof r.error === 'string' && r.error.length > 5 && r.error.length < 120 && !/[{}<>]|Exception|https?:|\n/.test(r.error);
 const facts = { course: 'Maple', players: [{ name: 'Dave', gross: 88 }] };
 let mode = {};
 b.net.handler = (url, o) => {
   if (url.includes('api.anthropic.com')) {
     if (mode.claude === 'refuse') return { code: 200, text: JSON.stringify({ stop_reason: 'refusal', content: [] }) };
     if (mode.claude === '401') return { code: 401, text: '{"error":{"message":"invalid x-api-key"}}' };
+    if (FAILS[mode.claude]) return FAILS[mode.claude]();
     return { code: 200, text: JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '[whispers] Dave, my son. Eighty-eight. [laughs] Jesus wept.' }] }) };
   }
   if (url.includes('/v1/voices')) return { code: 200, text: JSON.stringify({ voices: [{ voice_id: 'NEWGEORGE', name: 'George - warm' }] }) };
@@ -56,6 +70,11 @@ mode = { claude: 'refuse' }; b.net.handler = makeH(); j = A({ action: 'recap', i
 ok('refusal reported cleanly', j.code === 'refusal');
 mode = { claude: '401' }; b.net.handler = makeH(); j = A({ action: 'recap', id: 'r5', facts });
 ok('bad Anthropic key reported', j.code === 'badkey' && /rejected/.test(j.error));
+for (const [m, want] of [['429', /busy/], ['529', /busy/], ['credit', /out of credit/], ['500', /problems/], ['maxtok', /ran out of room/], ['throw', /could not reach/], ['timeout', /too long/], ['html', /unreadable/]]) {
+  mode = { claude: m }; b.net.handler = makeH(); const r = A({ action: 'recap', id: 'r5', facts });
+  ok('Claude ' + m + ' -> short plain error, no audio made', readable(r) && want.test(r.error) && !r.audio, JSON.stringify(r));
+}
+ok('a failed roast stores nothing', !b.sheets.find(s => s.name === 'Recaps').rows.some(r => r[0] === 'r5'));
 // no voice key -> text only
 mode = {}; b.net.handler = makeH(); A({ action: 'setkeys', elevenKey: '' }); j = A({ action: 'recap', id: 'r6', facts });
 ok('no ElevenLabs key -> text only, no tags asked for', j.ok && !j.audio && JSON.parse(b.net.calls.filter(c => c.url.includes('anthropic')).pop().o.payload).system.includes('No square-bracket'));

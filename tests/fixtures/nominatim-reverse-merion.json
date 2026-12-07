@@ -1,0 +1,8 @@
+{
+ "recorded": "2026-12-07",
+ "url": "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&layer=poi&lat=40.000300&lon=-75.311400",
+ "query": "",
+ "status": 200,
+ "contentType": "application/json; charset=utf-8",
+ "body": "{\"place_id\":357730889,\"licence\":\"Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright\",\"osm_type\":\"way\",\"osm_id\":225722010,\"lat\":\"40.0003142\",\"lon\":\"-75.3114148\",\"category\":\"leisure\",\"type\":\"golf_course\",\"place_rank\":30,\"importance\":5.0793469138582704e-05,\"addresstype\":\"leisure\",\"name\":\"Merion Golf Club East\",\"display_name\":\"Merion Golf Club East, Spring Mill Lane, Havertown, Haverford Township, Delaware County, Pennsylvania, 19041, United States\",\"address\":{\"leisure\":\"Merion Golf Club East\",\"road\":\"Spring Mill Lane\",\"town\":\"Havertown\",\"city\":\"Haverford Township\",\"county\":\"Delaware County\",\"state\":\"Pennsylvania\",\"ISO3166-2-lvl4\":\"US-PA\",\"postcode\":\"19041\",\"country\":\"United States\",\"country_code\":\"us\"},\"boundingbox\":[\"39.9929379\",\"40.0077464\",\"-75.3207171\",\"-75.3074588\"]}"
+}

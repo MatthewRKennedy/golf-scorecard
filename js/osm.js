@@ -9,7 +9,9 @@ async function getJSON(url, opts = {}, ms = 35000) {
     try { r = await fetch(url, Object.assign({}, opts, { signal: ac.signal })); }
     catch (e) { throw new Error(e.name === 'AbortError' ? 'The map server took too long. Try again.' : 'Could not reach the map server. Check your signal and try again.'); }
     if (!r.ok) throw new Error('The map server is busy (' + r.status + '). Try again in a moment.');
-    try { return await r.json(); } catch (e) { throw new Error('The map server sent back something unexpected. Try again in a moment.'); }
+    let txt;
+    try { txt = await r.text(); } catch (e) { throw new Error(ac.signal.aborted ? 'The map server took too long. Try again.' : 'Could not reach the map server. Check your signal and try again.'); }
+    try { return JSON.parse(txt); } catch (e) { throw new Error('The map server sent back something unexpected. Try again in a moment.'); }
   } finally { clearTimeout(t); }
 }
 // OpenStreetMap's map servers are run by volunteers: the main one is often overloaded, and a mirror can be down for days
@@ -81,7 +83,10 @@ async function nearbyByName(lat, lon) {
     .filter(c => /^(way|relation)\/\d+$/.test(c.id) && isFinite(c.lat) && isFinite(c.lon))
     .map(c => Object.assign(c, { d: dist([lat, lon], [c.lat, c.lon]), inside: false }))
     .filter(c => c.d <= 10000);
-  return tidyCourses(list).sort((a, b) => a.d - b.d);
+  await nap(1000); // one place search a second, as OpenStreetMap asks
+  const here = await courseHere(lat, lon).catch(() => null);
+  list.forEach(c => { if (c.id === here) c.inside = true; });
+  return tidyCourses(list).sort((a, b) => (b.inside - a.inside) || a.d - b.d);
 }
 // The map servers know which course you're standing on. budget: how long to keep trying them.
 async function nearby(lat, lon, onRetry, budget = 45000) {
@@ -115,15 +120,32 @@ function nameFrom(list, other) {
   list.forEach(c => { const o = by.get(c.id); if (c.unnamed && o && o.near) c.name = 'Unnamed golf course near ' + o.near; });
   return list;
 }
+// Search by name. Place search matches names literally ("Pebble Beach" finds the town, not the golf links), so if few
+// golf courses come back it also asks for "<name> golf course" and for "golf course in <name>" (courses around a place).
+const nap = ms => new Promise(r => setTimeout(r, ms));
 async function searchCourses(q) {
-  const base = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=25&q=';
-  const pick = rs => (rs || []).filter(r => r.type === 'golf_course' || (r.category === 'leisure' && /golf/.test(r.type)));
-  let rs = pick(await getJSON(base + encodeURIComponent(q)));
-  if (!rs.length && !/golf/i.test(q)) rs = pick(await getJSON(base + encodeURIComponent(q + ' golf course')));
-  return rs.map(r => {
-    const parts = String(r.display_name || '').split(',');
-    return { id: r.osm_type + '/' + r.osm_id, name: r.name || parts[0], addr: parts.slice(1, 4).join(',').trim(), lat: +r.lat, lon: +r.lon };
-  });
+  const base = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=25&addressdetails=1&q=';
+  const pick = rs => (Array.isArray(rs) ? rs : []).filter(r => r && (r.type === 'golf_course' || (r.category === 'leisure' && /golf/.test(r.type))) && !/miniature|mini golf|putt/i.test(r.name || ''));
+  const got = new Map(), add = rs => pick(rs).forEach(r => { const id = r.osm_type + '/' + r.osm_id; if (!got.has(id)) got.set(id, r); });
+  add(await getJSON(base + encodeURIComponent(q), {}, 20000));
+  const tries = [];
+  if (!/golf/i.test(q)) tries.push(q + ' golf course');
+  tries.push('golf course in ' + q.replace(/\s+(golf|country)\s*(course|club|links|resort)?\s*$/i, ''));
+  for (const t of tries) {
+    if (got.size >= 5) break;
+    await nap(1000); // OpenStreetMap asks for no more than one search a second
+    try { add(await getJSON(base + encodeURIComponent(t), {}, 20000)); } catch (e) { if (!got.size) throw e; }
+  }
+  return [...got.values()].map(r => {
+    const parts = String(r.display_name || '').split(','), a = r.address || {};
+    const name = String(r.name || '').trim() || 'Unnamed golf course' + (a.road ? ' on ' + a.road : '');
+    return { id: r.osm_type + '/' + r.osm_id, name, addr: parts.slice(1, 4).join(',').trim(), lat: +r.lat, lon: +r.lon };
+  }).filter(c => /^(way|relation|node)\/\d+$/.test(c.id) && isFinite(c.lat) && isFinite(c.lon));
+}
+// Which course you're standing on, from the place search's "what's here?" (works when the map servers are down).
+async function courseHere(lat, lon) {
+  const r = await getJSON(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&layer=poi&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`, {}, 6000);
+  return r && (r.type === 'golf_course' || (r.category === 'leisure' && /golf/.test(r.type))) ? r.osm_type + '/' + r.osm_id : null;
 }
 async function fetchCourse(stub) {
   const m = String(stub.id).match(/^(way|relation)\/(\d+)$/), lat = Number(stub.lat), lon = Number(stub.lon);

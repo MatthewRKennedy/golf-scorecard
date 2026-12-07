@@ -92,22 +92,30 @@ const CARD9 = { readable: true, name: 'Rolling Meadows GC', units: 'yards', note
   // 5. unreadable picture / out-of-date script / no key: clear messages, nothing changes
   { const t = await mk(); await t.pg.goto(BASE + '#find'); await t.pg.waitForSelector('[data-a="scan"]');
     reply = { readable: false, name: '', units: 'yards', tees: [], holes: [], note: 'The picture is too blurry to read.' };
+    await t.pg.evaluate(() => { document.getElementById('toast').textContent = ''; });
     let fc = await pick(t.pg, '[data-a="scan"]'); await fc.setFiles({ name: 'c.png', mimeType: 'image/png', buffer: await photo(t.pg, 800, 600) });
-    await t.pg.waitForSelector('[data-a="scan"]', { timeout: 20000 }); await t.pg.waitForTimeout(300);
+    await t.pg.waitForFunction(() => !S.scanning && document.querySelector('[data-a="scan"]') && document.getElementById('toast').textContent, null, { timeout: 20000 });
     ok('unreadable: says why and stays on Pick your course', /too blurry/.test(await toast(t.pg)) && /Pick your course/.test(await t.pg.textContent('h1')), await toast(t.pg));
     reply = CARD9; old = true;
+    await t.pg.evaluate(() => { document.getElementById('toast').textContent = ''; });
     fc = await pick(t.pg, '[data-a="scan"]'); await fc.setFiles({ name: 'c.png', mimeType: 'image/png', buffer: await photo(t.pg, 800, 600) });
-    await t.pg.waitForSelector('[data-a="scan"]', { timeout: 20000 }); await t.pg.waitForTimeout(300);
+    await t.pg.waitForFunction(() => !S.scanning && document.querySelector('[data-a="scan"]') && document.getElementById('toast').textContent, null, { timeout: 20000 });
     ok('old Sheet script: tells you to update it', /out of date/.test(await toast(t.pg)), await toast(t.pg));
     old = false;
+    await t.pg.evaluate(() => { document.getElementById('toast').textContent = ''; });
     fc = await pick(t.pg, '[data-a="scan"]'); await fc.setFiles({ name: 'x.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
-    await t.pg.waitForSelector('[data-a="scan"]', { timeout: 20000 }); await t.pg.waitForTimeout(300);
+    await t.pg.waitForFunction(() => !S.scanning && document.querySelector('[data-a="scan"]') && document.getElementById('toast').textContent, null, { timeout: 20000 });
     ok('not a picture: says so', /isn't a picture/.test(await toast(t.pg)), await toast(t.pg));
     ok('...no stray courses made', await t.pg.evaluate(() => !Object.keys(S.courses).length));
     ok('...no page errors', !t.errs.length, t.errs.join('|'));
     await t.ctx.close(); }
 
-  // 6. view-only phone: the action is refused like every other change
-  { const t = await mk(); ok('view-only phone: reading a scorecard counts as a change', await t.pg.evaluate(() => EDIT_ACTS.has('scan'))); await t.ctx.close(); }
+  // 6. view-only phone: can't reach the screens, and the action itself is refused
+  { const t = await mk(false);
+    await t.pg.evaluate(u => { localStorage.setItem('gs.sync', JSON.stringify({ url: u, key: 'birdies', admin: '', last: 1 })); }, SCRIPT); await t.pg.reload(); await t.pg.waitForSelector('#app > *');
+    await t.pg.goto(BASE + '#find'); await t.pg.waitForTimeout(300);
+    ok('view-only phone: Pick your course (with its photo button) is refused', await t.pg.evaluate(() => location.hash) === '#home' && /view-only/.test(await toast(t.pg)), await t.pg.evaluate(() => location.hash));
+    ok('...and reading a scorecard counts as a change', await t.pg.evaluate(() => EDIT_ACTS.has('scan')));
+    await t.ctx.close(); }
   console.log(fails ? 'SOME FAILED' : 'ALL PASSED'); await br.close(); process.exitCode = fails ? 1 : 0;
 })();

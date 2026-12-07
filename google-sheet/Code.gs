@@ -40,7 +40,7 @@ function doPost(e) {
 
 function respond_(req) {
   let res;
-  try { res = handle_(req); } catch (err) { res = { ok: false, error: String((err && err.message) || err) }; }
+  try { res = handle_(req); } catch (err) { res = { ok: false, error: String((err && err.message) || err) }; if (err && err.code) res.code = err.code; }
   return ContentService.createTextOutput(JSON.stringify(res)).setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -57,7 +57,7 @@ function handle_(req) {
     if (!adminHash) return { ok: false, code: 'badadmin', error: 'set ADMIN_PASSWORD in the script, then deploy again' };
     // After 10 wrong passwords in 15 minutes, only one password is checked every 30 seconds. Guessing stays
     // hopelessly slow, but nobody can lock the real admin out for good just by typing wrong ones.
-    const lk = LockService.getScriptLock(); lk.waitLock(20000);
+    const lk = lock_();
     try {
       const cache = CacheService.getScriptCache(), fails = Number(cache.get('adminFails')) || 0;
       if (fails >= 10) {
@@ -99,8 +99,7 @@ function handle_(req) {
     // done: a password change touches no tabs, so a busy sheet can't make it look failed after it was saved
     return { ok: true, role: role, viewKey: props.getProperty('viewKey') || GROUP_KEY, recapKeys: keyStatus_(props), scorerSet: !!props.getProperty('scorerHash') };
   }
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  const lock = lock_();
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const scores = tab_(ss, 'Scores', SCORE_HEADERS, false);
@@ -120,14 +119,16 @@ function handle_(req) {
     (req.rounds || []).forEach(function (r) {
       if (!r || !idOk_(r.id)) return;
       if (gone.indexOf(String(r.id)) >= 0) return rejected.push({ id: String(r.id), why: 'deleted' });
-      if (typeof r.json !== 'string' || r.json.length > 49000 || !roundOk_(r.json, r.id)) return rejected.push({ id: String(r.id), why: 'invalid' });
+      // a Sheets cell holds at most 50,000 characters
+      if (typeof r.json === 'string' && r.json.length > 49000) return rejected.push({ id: String(r.id), why: 'toobig' });
+      if (typeof r.json !== 'string' || !roundOk_(r.json, r.id)) return rejected.push({ id: String(r.id), why: 'invalid' });
       const at = findRow_(data, 0, r.id);
       if (at && Number(data.getRange(at, 2, 1, 1).getValues()[0][0]) >= (Number(r.updated) || 0)) return; // the sheet already has this or a newer copy
       // readable rows first, then the round: if the script stops in between, the retry writes both again
       removeRows_(scores, idCol, r.id);
       (Array.isArray(r.rows) ? r.rows.slice(0, 8) : []).forEach(function (row) {
-        const out = SCORE_HEADERS.map(function (_, i) { const v = Array.isArray(row) ? row[i] : ''; return v === null || v === undefined || typeof v === 'object' ? '' : txt_(v); });
-        out[idCol] = String(r.id);
+        const out = SCORE_HEADERS.map(function (_, i) { const v = Array.isArray(row) ? row[i] : ''; return v === null || v === undefined || typeof v === 'object' ? '' : txt_(typeof v === 'string' ? v.slice(0, 1000) : v); });
+        out[idCol] = txt_(String(r.id));
         newRows.push(out);
       });
       upsert_(data, r.id, [String(r.id), Number(r.updated) || 0, r.json], false);
@@ -158,8 +159,15 @@ function jsonOk_(json, field, id, max) {
   let o; try { o = JSON.parse(json); } catch (e) { return false; }
   return !!o && typeof o === 'object' && !Array.isArray(o) && String(o[field]) === String(id);
 }
-// Text a phone sent that Sheets would read as a formula (=, +, -, @) is stored as plain text instead.
-function txt_(v) { return typeof v === 'string' && /^[=+\-@\t\r\n']/.test(v) ? "'" + v : v; }
+// Text goes into the visible tabs as plain text: a leading apostrophe stops Sheets reading "=..", "+..", "-.." as a
+// formula, "007" or "1e5" as a number, "2026-12-01" as a date or "true" as a tick box. Sheets drops the apostrophe itself.
+function txt_(v) { return typeof v === 'string' && v !== '' ? "'" + v : v; }
+// The script lock, or a plain "busy" error if another phone holds it too long.
+function lock_() {
+  const l = LockService.getScriptLock();
+  try { l.waitLock(20000); } catch (e) { const er = new Error('the sheet is busy with another phone; try again in a moment'); er.code = 'busy'; throw er; }
+  return l;
+}
 
 // A round from a phone must look like a round: numbers where the app expects numbers, so nothing
 // a phone uploads can be drawn as anything but data on another phone.
@@ -190,6 +198,7 @@ function tab_(ss, name, headers, hide) {
     else sh = ss.insertSheet(name);
   }
   if (sh.getLastRow() === 0) {
+    if (hide) sh.getRange('A:C').setNumberFormat('@'); // also when a deleted tab is made again
     sh.appendRow(headers);
     sh.setFrozenRows(1);
     sh.getRange(1, 1, 1, headers.length).setFontWeight('bold');
@@ -323,15 +332,17 @@ function claude_(key, body) {
       output_config: { effort: 'medium' },
       fallbacks: 'default' // if a safety check declines the request, the API retries it on a fallback model
     }, body))
-  }); } catch (e) { return { error: 'could not reach Claude' }; }
+  }); } catch (e) { return { error: /timeout|timed out/i.test(String(e && e.message)) ? 'Claude took too long to answer; try again' : 'could not reach Claude' }; }
   const code = res.getResponseCode();
   let j = null; try { j = JSON.parse(res.getContentText()); } catch (e) { }
   if (code === 401) return { code: 'badkey', error: 'Anthropic rejected the API key' };
   if (code === 429 || code === 529) return { error: 'Claude is busy right now' };
   if (code === 400 && j && j.error && /credit/i.test(String(j.error.message))) return { error: 'the Anthropic account is out of credit' };
-  if (code !== 200 || !j) return { error: 'Claude error ' + code };
+  if (code >= 500) return { error: 'Claude is having problems right now; try again in a few minutes' };
+  if (code !== 200) return { error: 'Claude turned the request down (error ' + code + ')' };
+  if (!j || typeof j !== 'object') return { error: 'Claude sent back something unreadable; try again' };
   if (j.stop_reason === 'refusal') return { code: 'refusal', error: 'Claude declined this one' };
-  if (j.stop_reason === 'max_tokens') return { error: 'Claude ran out of room' };
+  if (j.stop_reason === 'max_tokens') return { code: 'long', error: 'Claude ran out of room before finishing' };
   const text = (j.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
   return text ? { text: text } : { error: 'Claude sent back no text' };
 }
@@ -380,6 +391,7 @@ function scanCard_(req) {
   if (used >= 30) return { ok: false, code: 'busy', error: 'lots of scorecards read this hour already; try again later' };
   cache.put('scans', String(used + 1), 3600);
   const r = claude_(claudeKey, {
+    max_tokens: 16000, // its thinking counts too, and a full 18-hole card with three tees is long
     system: CARD_RULES,
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: CARD_SCHEMA } },
     messages: [{ role: 'user', content: [
@@ -387,6 +399,7 @@ function scanCard_(req) {
       { type: 'text', text: 'Read this scorecard.' }
     ] }]
   });
+  if (r.code === 'long') r.error = 'Claude ran out of room reading this card; try a photo of just the front or back nine';
   if (r.error) return { ok: false, code: r.code || 'claude', error: r.error };
   let card; try { card = JSON.parse(r.text); } catch (e) { return { ok: false, error: 'Claude sent back something unreadable' }; }
   return { ok: true, card: card };
@@ -432,7 +445,7 @@ function findVoice_(key, names) {
 // Audio lives in a hidden "Recaps" tab, split into cell-sized pieces, so every phone in the group can play it.
 const CHUNK = 45000;
 function storeAudio_(id, narrId, text, b64) {
-  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  const lock = lock_();
   try {
     const sh = tab_(SpreadsheetApp.getActiveSpreadsheet(), 'Recaps', ['Round ID', 'Updated', 'Narrator', 'Text', 'Audio…'], true);
     const row = [id, Date.now(), narrId, txt_(text)];

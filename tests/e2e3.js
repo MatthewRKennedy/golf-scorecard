@@ -32,6 +32,35 @@ for (let k = 0; k < 8; k++) {
 const AND = { viewport: { width: 384, height: 832 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   userAgent: 'Mozilla/5.0 (Linux; Android 15; SM-S938U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36' };
 const SCRIPT = 'https://script.google.com/macros/s/FAKEID/exec';
+// ---------- checks ----------
+const checks = [];
+const ok = (name, cond, detail = '') => { checks.push(!!cond); console.log(cond ? 'PASS ' + name : 'FAIL ' + name + '  → ' + detail); };
+const J = x => JSON.stringify(x);
+const eq = (name, actual, expected) => ok(name, J(actual) === J(expected), 'expected ' + J(expected) + ', got ' + J(actual));
+const until = async (fn, ms = 10000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await new Promise(r => setTimeout(r, 100)); } return false; };
+// ---------- the rules, worked out here independently of the app's code ----------
+const sum = a => a.reduce((x, y) => x + y, 0);
+const r1 = x => Math.round(x * 10 + 1e-9) / 10;
+const H = pars.map((p, i) => ({ n: i + 1, par: p, hcp: hcps[i] }));
+// n strokes go on the hardest holes first (hole handicap 1, 2, 3 ...); past 18, a second round of strokes starts again at 1
+const strokesOn = (hs, n) => { const ord = hs.map((_, i) => i).sort((a, b) => hs[a].hcp - hs[b].hcp), out = hs.map(() => 0); for (let k = 0; k < n; k++) out[ord[k % hs.length]]++; return out; };
+const holesWith = (hs, n) => strokesOn(hs, n).map((v, i) => v ? hs[i].n + (v > 1 ? 'x' + v : '') : null).filter(Boolean).join(',');
+// everyone plays off the low man: strokes = own handicap - lowest handicap in the group
+const offLow = hs => { const xs = hs.filter(h => h !== ''), lo = Math.min(...xs.map(Number)); return hs.map(h => h === '' ? '' : String(Number(h) - lo)); };
+// Skins: lowest score on the hole (net of strokes if net) wins it alone; a tie carries the skin to the next hole when carry is on.
+// Birdie bonus: a skin per stroke under par; each marked extra (Sandy, Greenie...) is a skin. Each skin is paid by every other player.
+function skinsRef(r, rc) {
+  const k = r.skins, np = r.players.length, won = Array(np).fill(0), bonus = Array(np).fill(0), hole = [];
+  let carry = 0;
+  r.holes.forEach((h, i) => {
+    r.players.forEach((_, pi) => { const v = r.s[pi][i]; if (k.birdie && v < h.par) bonus[pi] += h.par - v; bonus[pi] += ((r.bx && r.bx[pi] && r.bx[pi][i]) || []).length; });
+    const sc = r.players.map((_, pi) => r.s[pi][i] - (k.net ? rc[pi][i] : 0)), lo = Math.min(...sc), who = sc.map((v, pi) => v === lo ? pi : -1).filter(x => x >= 0), worth = 1 + carry;
+    if (who.length === 1) { won[who[0]] += worth; hole.push({ win: who[0], worth, carried: carry }); carry = 0; }
+    else { hole.push({ win: -1, worth, carried: carry }); carry = k.carry ? worth : 0; }
+  });
+  const total = won.map((w, pi) => w + bonus[pi]), all = sum(total), v = Number(k.value) || 0;
+  return { hole, won, bonus, total, money: total.map(t => v * (t * np - all)) };
+}
 (async () => {
   const backend = makeBackend('birdies');
   const b = await chromium.launch();
@@ -58,32 +87,51 @@ const SCRIPT = 'https://script.google.com/macros/s/FAKEID/exec';
   await pa.evaluate(() => { localStorage.setItem('gs.skinprefs', JSON.stringify({ on: true, net: false, carry: true, birdie: true, types: 'Sandy, Greenie', value: '' })); localStorage.setItem('gs.players', JSON.stringify([{ name: 'Me', hcp: '' }, { name: 'Dave', hcp: '' }, { name: 'Mike', hcp: '' }, { name: 'Tom', hcp: '' }])); });
   await pa.reload();
   await pa.click('text=Find my course'); await pa.waitForSelector('text=Start round');
-  console.log('DEFAULT SKIN VALUE', await pa.inputValue('#skv'));
+  // old gross / no-value skins settings are moved to net skins at $1 a skin
+  eq('old skins settings with no value default to $1 a skin', await pa.inputValue('#skv'), '1');
+  const strokes = () => pa.$$eval('[data-pf="strokes"]', e => e.map(x => x.value));
   await pa.fill('[data-pf="hcp"][data-i="0"]', '5'); await pa.fill('[data-pf="hcp"][data-i="1"]', '7');
-  console.log('STROKES 5 vs 7         ', await pa.$$eval('[data-pf="strokes"]', e => e.map(x => x.value)));
+  eq('strokes: a 7 against a 5 gets 2, blank handicaps get none', await strokes(), offLow(['5', '7', '', '']));
+  eq('strokes: a 7 against a 5 gets 2 (by hand)', await strokes(), ['0', '2', '', '']);
   await pa.fill('[data-pf="hcp"][data-i="2"]', '12'); await pa.fill('[data-pf="hcp"][data-i="3"]', '18');
-  console.log('STROKES + 12, 18       ', await pa.$$eval('[data-pf="strokes"]', e => e.map(x => x.value)));
+  eq('strokes with 5, 7, 12, 18 all off the 5', await strokes(), offLow(['5', '7', '12', '18']));
   await pa.fill('[data-pf="strokes"][data-i="3"]', '10');
   await pa.fill('[data-pf="hcp"][data-i="0"]', '4');
-  console.log('Me->4, Tom typed 10    ', await pa.$$eval('[data-pf="strokes"]', e => e.map(x => x.value)));
+  eq('low man drops to 4: auto boxes follow, the typed 10 is kept', await strokes(), ['0', '3', '8', '10']);
   await pa.screenshot({ path: OUT + '01-setup.png', fullPage: true });
   await pa.click('.actbar >> text=Start round'); await pa.waitForSelector('.skbar');
-  console.log('SKINS SETTINGS', await pa.evaluate(() => JSON.stringify({ net: S.round.skins.net, value: S.round.skins.value })));
-  const al = await pa.evaluate(() => S.round.players.map((p, pi) => p.name + ' ' + p.strokes + ' strokes on holes ' + (recv(S.round, pi).map((v, i) => v ? S.round.holes[i].n + '(hcp ' + S.round.holes[i].hcp + ')' + (v > 1 ? 'x' + v : '') : null).filter(Boolean).join(', ') || '-')));
-  al.forEach(x => console.log('  ', x));
+  const set = await pa.evaluate(() => ({ net: S.round.skins.net, carry: S.round.skins.carry, value: S.round.skins.value, strokes: S.round.players.map(p => p.strokes) }));
+  ok('round skins are net', set.net === true, J(set));
+  eq('round skin value', set.value, '1');
+  eq('round strokes carried from setup', set.strokes, ['0', '3', '8', '10']);
+  const al = await pa.evaluate(() => S.round.players.map((p, pi) => recv(S.round, pi).map((v, i) => v ? S.round.holes[i].n + (v > 1 ? 'x' + v : '') : null).filter(Boolean).join(',')));
+  [0, 3, 8, 10].forEach((n, pi) => eq(`player ${pi + 1}: ${n} strokes on the ${n} hardest holes`, al[pi], holesWith(H, n)));
+  eq('Dave\'s 3 strokes on holes 2, 4, 12 (hcp 3, 1, 2)', al[1], '2,4,12');
+  // Everyone bogeys, except:
   // Hole 4 (hardest): Me 4, Dave 5 (gets a stroke -> net 4), Mike 5 (stroke -> 4), Tom 6 (stroke -> 5) => tie Me/Dave/Mike, carry
-  // Hole 12 (hcp 2, par 5): Me 6, Dave 6 (stroke -> 5 wins), Mike 6 (stroke -> 5)... make Mike 7
-  await pa.evaluate(() => { const r = S.round; r.s = r.s.map(s => s.map((_, i) => r.holes[i].par + 1)); // everyone bogeys
-    r.s[0][3] = 4; r.s[1][3] = 5; r.s[2][3] = 5; r.s[3][3] = 6;
-    r.s[0][11] = 6; r.s[1][11] = 6; r.s[2][11] = 7; r.s[3][11] = 7; save('round'); });
-  const sk = await pa.evaluate(() => { const SK = skinsCalc(S.round); return { h4: SK.hole[3], h12: SK.hole[11], total: SK.total, money: SK.money }; });
-  console.log('HOLE 4', JSON.stringify(sk.h4), '| HOLE 12', JSON.stringify(sk.h12));
-  console.log('TOTALS', sk.total, 'MONEY $1', sk.money);
+  // Hole 12 (hcp 2, par 5): Me 6, Dave 6 (stroke -> 5 wins), Mike 7 (stroke -> 6), Tom 7 (stroke -> 6)
+  const s = [0, 1, 2, 3].map(() => pars.map(p => p + 1));
+  s[0][3] = 4; s[1][3] = 5; s[2][3] = 5; s[3][3] = 6; s[0][11] = 6; s[1][11] = 6; s[2][11] = 7; s[3][11] = 7;
+  await pa.evaluate(s => { S.round.s = s; save('round'); }, s);
+  const sk = await pa.evaluate(() => { const SK = skinsCalc(S.round); return { hole: SK.hole, total: SK.total, money: SK.money }; });
+  const ref = skinsRef({ holes: H, players: [0, 1, 2, 3], s, skins: { net: true, carry: true, birdie: true, value: '1' } }, [0, 3, 8, 10].map(n => strokesOn(H, n)));
+  ok('hole 4: net tie between Me, Dave and Mike, 3 skins carried in, 4 carry on', sk.hole[3].st === 'tie' && sk.hole[3].worth === 4 && sk.hole[3].carried === 3, J(sk.hole[3]));
+  ok('hole 8: only Tom gets a stroke, so he wins the 8 skins carried to it', sk.hole[7].st === 'won' && sk.hole[7].p === 3 && sk.hole[7].worth === 8, J(sk.hole[7]));
+  ok('hole 12: Dave wins on net, worth 4 (3 carried)', sk.hole[11].st === 'won' && sk.hole[11].p === 1 && sk.hole[11].worth === 4 && sk.hole[11].carried === 3, J(sk.hole[11]));
+  eq('every hole matches the skins rules', sk.hole.map(h => h.st === 'won' ? h.p + ':' + h.worth : 'tie:' + h.worth), ref.hole.map(h => h.win >= 0 ? h.win + ':' + h.worth : 'tie:' + h.worth));
+  eq('skins totals', sk.total, ref.total);
+  eq('skins totals (by hand)', sk.total, [0, 4, 0, 12]);
+  eq('money at $1 a skin', sk.money, ref.money);
+  eq('money at $1 a skin (by hand)', sk.money, [-16, 0, -16, 32]);
   await pa.goto('http://localhost:8765/#strokes'); await pa.fill('#rkv', '2');
+  await pa.waitForFunction(() => S.round.skins.value === '2');
   await pa.screenshot({ path: OUT + '02-strokes.png', fullPage: true });
-  console.log('MONEY after $2', await pa.evaluate(() => skinsCalc(S.round).money));
+  eq('money at $2 a skin', await pa.evaluate(() => skinsCalc(S.round).money), ref.money.map(m => m * 2));
   await pa.goto('http://localhost:8765/#card'); await pa.waitForSelector('table.card');
   await pa.screenshot({ path: OUT + '03-card.png', fullPage: true });
-  console.log('ERRORS', pa.errs);
+  eq('no page errors', pa.errs, []);
+  const failed = checks.filter(c => !c).length;
+  console.log(failed ? `SOME FAILED (${failed} of ${checks.length})` : `ALL PASSED (${checks.length} checks)`);
   await b.close();
-})();
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.log('FAIL test crashed  → ' + e.message); process.exit(1); });
