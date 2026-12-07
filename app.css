@@ -125,6 +125,9 @@ details#skd[open] summary{margin-bottom:10px}
 .pl .nm{display:flex;align-items:baseline;gap:6px;min-width:0}.pl .nm .dots{flex:none}
 .pl .sub{font-size:14px;color:var(--mute)}
 .pl .dots{color:var(--under);letter-spacing:1px}
+.pl .stk{display:inline-block;margin:3px 0 2px;font-size:12px;font-weight:700;color:#fff;background:var(--under);border-radius:999px;padding:1px 8px;white-space:nowrap}.pl .stk span{letter-spacing:1px}
+.netis{font-size:13px;color:var(--under);font-weight:600}
+.strokes{margin:0 0 10px;padding:8px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:14px;line-height:1.35}.strokes b{color:var(--under)}
 .step{display:flex;align-items:center;gap:6px}
 .step button{width:56px;height:56px;border-radius:14px;border:1px solid var(--line);background:var(--soft);font-size:28px;font-weight:600;cursor:pointer;touch-action:manipulation}
 .step .val{width:68px;font:700 38px/1 var(--num);background:var(--card)}
@@ -328,3 +331,27 @@ html.sun .hbtns .mic{background:#000;border-color:#000}
 .look.ok{border-left:4px solid var(--turf2)}
 .look .row{margin:0}
 html.sun .look.warnp{background:#fff;border-color:#000}
+
+/* hole overview */
+.map .hvbtn{position:absolute;left:8px;bottom:8px;z-index:2;min-height:40px;padding:6px 12px;border-radius:999px;border:0;background:rgba(15,40,25,.82);color:#fff;font-weight:700;font-size:14px}
+.hview{display:flex;flex-direction:column;min-height:calc(100vh - 56px)}
+.hv-head{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:3}
+.hv-head .btn{min-height:42px;padding:6px 12px}.hv-head .hv-title{flex:1;display:flex;flex-direction:column;line-height:1.15}.hv-title b{font-size:19px}.hv-title span{font-size:13px;color:var(--mute)}
+.hv-map{background:#4f7f3b;height:62vh;touch-action:manipulation}.hv-map svg{display:block;width:100%;height:100%}
+.hv-rough{fill:#4f7f3b}.hv-wd{fill:url(#hv-trees);stroke:#1f421e}.hv-wt{fill:url(#hv-water);stroke:#1f6aa5}.hv-fw{fill:url(#hv-stripe);stroke:#6aa94b}
+.hv-te{fill:#8fd06a;stroke:#6fae4f}.hv-bk{fill:url(#hv-sand);stroke:#cdb377}.hv-gr{fill:url(#hv-green);stroke:#d9f5c4}.hv-cp{fill:none;stroke:#c8c0ad;stroke-linecap:round;opacity:.75}
+.hv-line{fill:none;stroke:#fff;opacity:.55}.hv-teebox{fill:#fff;opacity:.9}.hv-pole{stroke:#fff}.hv-flag{fill:#e8302b}
+.hv-mk{fill:#fff;opacity:.9}.hv-mkt{fill:#fff;font-weight:700;paint-order:stroke;stroke:rgba(0,0,0,.45);stroke-width:.6px}
+.hv-shot{stroke:#fff;fill:none;stroke-linecap:round}.hv-shot.tap{stroke:#ffd54a}
+.hv-lab rect{fill:rgba(10,30,18,.85)}.hv-lab text{fill:#fff;font-weight:800;text-anchor:middle}.hv-lab.tap rect{fill:#ffd54a}.hv-lab.tap text{fill:#1b2a1f}
+.hv-tgt{fill:#ffd54a;stroke:#1b2a1f}.hv-me{fill:#2f80ed;stroke:#fff}.hv-ring{fill:rgba(47,128,237,.25)}
+.hv-body{padding:12px 14px 24px}.hv-from{margin:0 0 8px;font-weight:700}
+.hv-big{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:8px;margin-bottom:10px}.hv-big div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;text-align:center}
+.hv-big small{display:block;font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}.hv-big b{font-size:30px;line-height:1.1}.hv-big .mid b{font-size:40px}
+.hv-list{list-style:none;margin:0 0 10px;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.hv-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid var(--line)}.hv-list li:first-child{border-top:0}
+.hv-list li small{display:block;font-size:12px;color:var(--mute)}.hv-list b{font-size:20px;white-space:nowrap}.hv-list b span{font-size:15px;color:var(--mute);font-weight:600}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}.sw.bk{background:#efe0b2;border:1px solid #cdb377}.sw.wt{background:#3d93d6}
+.hv-tapinfo{background:#fff6d6;border:1px solid #f0d77a;border-radius:12px;padding:8px 12px;color:#1b2a1f}.hv-tip{margin:0 0 10px}
+.hv-body button.linkish{background:none;border:0;padding:4px 2px;min-height:32px;font:inherit;font-weight:700;color:var(--ink);text-decoration:underline}
+.hv-from .mute{font-weight:400}

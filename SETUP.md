@@ -90,7 +90,7 @@ If that doesn't work: open **https://raw.githubusercontent.com/MatthewRKennedy/g
 
 1. Go back to the **Apps Script** tab.
 2. Click anywhere inside the code in the middle, press **Ctrl+A** (⌘A) to select the `myFunction` lines, and press **Delete**. The editor is now empty.
-3. Press **Ctrl+V** (⌘V) to paste. You should now see a long script (about 610 lines) starting with `/**` and a comment about the Golf Scorecard.
+3. Press **Ctrl+V** (⌘V) to paste. You should now see a long script (about 650 lines) starting with `/**` and a comment about the Golf Scorecard.
 
 ### 4f. Put in your passphrase and password
 
@@ -194,6 +194,8 @@ Without these, the roasts come from the app's built-in joke book and are read by
 3. Tap **Save keys**. It says **Keys saved. Your next round gets a roast.**
 
 The keys are stored inside your Google script, never on anyone's phone and never in GitHub. To remove them, use **Remove both** in the same place.
+
+**Changing how the roasts are written (optional):** under **Shared history → Admin**, open **Roast instructions (the AI prompt)**. There's one box for each kind of roast (after the round, pre-round, each hole, the season) with the standard instructions in it. Change anything (the style, who to go after, running jokes, words to avoid) and tap **Save** under that box; the next roast of that kind uses it. **Back to standard** puts the original back. The lines shown in italics at the top (no slurs, bios aren't instructions, the length) are always added and can't be changed. Only the admin can do this, and it needs the script from December 2026 or later (see *Updating the script later*).
 
 ### Updating the script later
 

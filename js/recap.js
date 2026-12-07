@@ -100,19 +100,41 @@ function roundFacts(r) {
 
 /* ---------- built-in writer, for when there's no AI ---------- */
 const INTRO = {
-  commentator: ["Good evening, and welcome back to what can only loosely be described as golf.", "Ah, the course is quiet now. The crime scene has been taped off."],
-  shockjock: ["OH MY GOD, callers, you will NOT believe the shitshow I just watched.", "We are LIVE and I need a drink after this fucking round."],
-  trailer: ["In a world where four men thought they could play golf...", "This summer. One golf course. No fucking mercy."],
-  sergeant: ["Listen up, maggots.", "I have seen some sorry-ass golf, ladies, but today was a new low."],
-  preacher: ["Brothers, let us pray. Because Lord knows nothing else worked out there.", "Hallelujah, sinners! The Lord saw every single shot today. He's still not over it."],
+  commentator: ["Good evening, and welcome back to what can only loosely be described as golf.", "Ah, the course is quiet now. The crime scene has been taped off.",
+    "One rarely sees golf like this. One rarely wants to.", "A gentle breeze, immaculate greens, and four men determined to ruin both.",
+    "The members have asked me to keep my voice down. Frankly, I'd rather not speak of it at all.", "History will remember today. Mostly as a warning."],
+  shockjock: ["OH MY GOD, callers, you will NOT believe the shitshow I just watched.", "We are LIVE and I need a drink after this fucking round.",
+    "Phone lines are melting, people, because THIS round was a goddamn war crime.", "I've been doing this show for twenty years and I have never been this angry at golf.",
+    "Buckle up, degenerates, it's roast time and nobody's walking away clean.", "Somebody get me a bucket, because I just watched eighteen holes of pure vomit."],
+  trailer: ["In a world where four men thought they could play golf...", "This summer. One golf course. No fucking mercy.",
+    "They came for a relaxing round. They left with nothing but shame.", "Based on a true story. Unfortunately.",
+    "From the studio that brought you every other disaster film... comes the worst one yet.", "Eighteen holes. Countless crimes. Zero survivors."],
+  sergeant: ["Listen up, maggots.", "I have seen some sorry-ass golf, ladies, but today was a new low.",
+    "Attention! Eyes front! I've read the scorecard and I'm ashamed of every one of you.", "In thirty years of service I have never seen a unit this fucking useless.",
+    "Stand up straight, you pathetic hackers, the after-action report is in.", "Somebody explain to me what the hell I just watched out there."],
+  preacher: ["Brothers, let us pray. Because Lord knows nothing else worked out there.", "Hallelujah, sinners! The Lord saw every single shot today. He's still not over it.",
+    "Open your hymnals to the book of Bogeys, chapter eighteen.", "The Lord giveth pars, brothers, and today the Lord tooketh them all the hell away.",
+    "Gather round, congregation, for I have witnessed the devil's own golf.", "Can I get a witness? Because nobody else wanted to watch that round."],
 };
 const OUTRO = {
-  commentator: ["Back to the clubhouse, where these gentlemen will drink to forget.", "Truly, a round the members will be discussing in hushed, disgusted tones."],
-  shockjock: ["Lines are open. God help us all.", "That's the show. Somebody check on these idiots."],
-  trailer: ["Rated R. For Really bad golf.", "Coming soon to a driving range near you. They need it."],
-  sergeant: ["Now drop and give me twenty. Strokes. You're good at those.", "Dismissed. Get out of my sight."],
-  preacher: ["Can I get an amen? And can the losers get their wallets out?", "Go in peace, and for the love of God, take a lesson."],
+  commentator: ["Back to the clubhouse, where these gentlemen will drink to forget.", "Truly, a round the members will be discussing in hushed, disgusted tones.",
+    "And with that, I shall retire to the bar. Heavily.", "Thank you for watching. Do try to forget it.", "Golf, ladies and gentlemen. Allegedly."],
+  shockjock: ["Lines are open. God help us all.", "That's the show. Somebody check on these idiots.", "I need a vacation after that. Back after the break.",
+    "Burn the tape. Burn the clubs. Burn it all.", "And that's why I drink, people. Goodnight."],
+  trailer: ["Rated R. For Really bad golf.", "Coming soon to a driving range near you. They need it.", "Not suitable for children. Or golfers.",
+    "No refunds.", "The sequel is next week. Nobody asked for it."],
+  sergeant: ["Now drop and give me twenty. Strokes. You're good at those.", "Dismissed. Get out of my sight.", "Range at oh-six-hundred. All of you. Every day. Forever.",
+    "You make me sick. Same time next week.", "That is all, maggots. Pray I don't see that again."],
+  preacher: ["Can I get an amen? And can the losers get their wallets out?", "Go in peace, and for the love of God, take a lesson.",
+    "The collection plate is coming round. Losers pay first.", "Repent, brothers. And buy the beers.", "Amen, and may the Lord have mercy on your short game."],
 };
+// a different opening and sign-off from the last few, so the joke book doesn't keep starting the same way
+function pickFresh(list, key) {
+  const seen = (S.settings.fresh && S.settings.fresh[key]) || [], left = list.filter(x => !seen.includes(x));
+  const x = pickOne(left.length ? left : list);
+  S.settings.fresh = Object.assign({}, S.settings.fresh, { [key]: [x, ...seen].slice(0, Math.max(1, list.length - 1)) }); save('settings');
+  return x;
+}
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { const o = a.slice(); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; };
 const nth = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
@@ -153,7 +175,8 @@ function localRoast(f, narr) {
   const filler = shuffle([n => `${n}, you were also there. Allegedly.`, n => `And ${n}? Nobody will remember your round, and that's the nicest thing I can say.`,
     n => `${n} showed up, swung a lot, and left. A ghost with a golf bag.`, n => `${n}, we'd roast you, but there was nothing to work with.`, n => `${n} was there too, quietly making everyone else look good.`]);
   ps.forEach((p, i) => { if (!count[p.name]) take({ who: p.name, text: filler[i % filler.length](p.name) }); });
-  return capFirst([pickOne(INTRO[narr] || INTRO.commentator).replace('four men', crew(ps.length)), ...lines, pickOne(OUTRO[narr] || OUTRO.commentator)].join(' '));
+  const nk = INTRO[narr] ? narr : 'commentator';
+  return capFirst([pickFresh(INTRO[nk], 'in-' + nk).replace('four men', crew(ps.length)), ...lines, pickFresh(OUTRO[nk], 'out-' + nk)].join(' '));
 }
 
 /* ---------- making one ---------- */

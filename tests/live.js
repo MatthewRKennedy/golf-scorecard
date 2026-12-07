@@ -19,7 +19,7 @@ const ok = (n, c, x = '') => { const line = (c ? 'PASS ' : 'FAIL ') + n + (c || 
 const info = s => { console.log('INFO ' + s); results.push('INFO ' + s); };
 const secs = t0 => (Date.now() - t0) / 1000;
 const seen = []; // every real Overpass / Nominatim exchange: { kind, url, query, status, ctype, body, ms }
-const kindOf = (url, q) => /nominatim/.test(url) ? (/viewbox/.test(url) ? 'nominatim-nearby' : /\/reverse/.test(url) ? 'nominatim-reverse' : 'nominatim-search') : /is_in/.test(q) ? 'overpass-nearby' : /map_to_area/.test(q) ? 'overpass-course' : /golf"="hole"\]\(around/.test(q) ? 'overpass-around' : 'overpass-other';
+const kindOf = (url, q) => /nominatim/.test(url) ? (/viewbox/.test(url) ? 'nominatim-nearby' : /\/reverse/.test(url) ? 'nominatim-reverse' : 'nominatim-search') : /is_in/.test(q) ? 'overpass-nearby' : /map_to_area/.test(q) ? 'overpass-course' : /golf"="hole"\]\(around/.test(q) ? 'overpass-around' : /way\["golf"\]\(/.test(q) ? 'overpass-features' : 'overpass-other';
 
 (async () => {
   const br = await chromium.launch({ proxy: { server: process.env.HTTPS_PROXY || process.env.https_proxy, bypass: 'localhost,127.0.0.1' } });
@@ -120,9 +120,22 @@ const kindOf = (url, q) => /nominatim/.test(url) ? (/viewbox/.test(url) ? 'nomin
       await t.pg.waitForFunction(() => !document.querySelector('#sres .spin') && document.querySelector('#sres').innerText.trim(), null, { timeout: 40000 }).catch(() => {});
       ok('...search by name still works', /Cobbs Creek/.test(await t.pg.textContent('#sres')), await t.pg.textContent('#sres')); await t.ctx.close(); }
 
+    // ---------- 8b. the hole overview's bunkers, water and fairways for Merion East, asked as the app asks ----------
+    { const t = await mk(null);
+      const r = await t.pg.evaluate(async els => {
+        const c = buildCourse({ id: 'way/225722010', name: 'Merion Golf Club East', lat: 40.0003, lon: -75.3114 }, els); c.id = 'way/225722010'; S.courses[c.id] = c;
+        const at = Date.now(), rec = await featLoad(c, true), n = {};
+        (rec ? rec.f : []).forEach(f => { n[f.k] = (n[f.k] || 0) + 1; });
+        return { n, err: FEAT.err[c.id] || '', s: Math.round((Date.now() - at) / 1000) };
+      }, JSON.parse(require('./fixtures/overpass-course-merion.json').body).elements);
+      if (r.err) { console.log(`WARN hole overview details: no map server answered (${r.err})`); results.push('WARN hole overview details: no map server answered'); }
+      else ok(`hole overview: Merion East's bunkers, fairways and water load from the real map servers (${r.s} s)`, r.n.bk > 50 && r.n.fw > 5, JSON.stringify(r.n));
+      if (!r.err) info('hole overview details for Merion East: ' + JSON.stringify(r.n));
+      await t.ctx.close(); }
+
     // ---------- 9. every query the app sends, tried on every map server ----------
     { const t = await mk(null), byKind = {};
-      for (const e of seen) if (e.query && /^overpass-(nearby|course|around)$/.test(e.kind) && !byKind[e.kind]) byKind[e.kind] = e.query;
+      for (const e of seen) if (e.query && /^overpass-(nearby|course|around|features)$/.test(e.kind) && !byKind[e.kind]) byKind[e.kind] = e.query;
       const servers = await t.pg.evaluate(() => OVERPASS.slice());
       const health = {};
       for (const [kind, q] of Object.entries(byKind)) {
@@ -147,7 +160,7 @@ const kindOf = (url, q) => /nominatim/.test(url) ? (/viewbox/.test(url) ? 'nomin
         if (good < 1) { console.log(`WARN ${kind} query: no map server answered it with data right now`); results.push(`WARN ${kind}: no map server answered`); }
         else ok(`${kind} query: at least one map server answers it with data`, true);
       }
-      ok('all three kinds of map query were exercised', Object.keys(byKind).length >= 2, Object.keys(byKind).join());
+      ok('the kinds of map query were exercised', Object.keys(byKind).length >= 2, Object.keys(byKind).join());
       for (const [h, l] of Object.entries(health)) info(`server ${h}: ${l.join(' · ')}`);
       await t.ctx.close(); }
 
@@ -170,6 +183,7 @@ const kindOf = (url, q) => /nominatim/.test(url) ? (/viewbox/.test(url) ? 'nomin
       const isJson = e => e.status === 200 && /^\s*\{/.test(e.body) && !/"remark"/.test(e.body);
       save('overpass-nearby-philly.json', pick('overpass-nearby', e => isJson(e) && /39\.985/.test(e.query)));
       save('overpass-course-merion.json', pick('overpass-course', e => isJson(e) && /golf/.test(e.body)));
+      save('overpass-features-merion.json', pick('overpass-features', e => isJson(e) && /"bunker"/.test(e.body)));
       save('overpass-error-page.json', pick('overpass-nearby', e => e.status === 200 && /^\s*</.test(e.body)) || seen.find(e => /^overpass/.test(e.kind) && e.body && /^\s*</.test(e.body)));
       save('nominatim-nearby-philly.json', pick('nominatim-nearby', e => e.status === 200 && /viewbox=-75\.3/.test(e.url)));
       save('nominatim-search-pebble.json', pick('nominatim-search', e => e.status === 200 && /q=Pebble/.test(e.url)));

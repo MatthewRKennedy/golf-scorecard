@@ -81,6 +81,7 @@ async function syncPass(admin, url) {
   if (S.sync.url !== url) return false; // this phone was pointed at another sheet meanwhile
   if (admin && j.viewKey) S.sync.key = j.viewKey;
   if (j.recapKeys) S.sync.recapKeys = j.recapKeys;
+  if (j.prompts && typeof j.prompts === 'object') S.sync.prompts = j.prompts;
   groupFromSheet(j.group);
   S.sync.role = j.role || (admin ? 'admin' : 'viewer'); if (j.scorerSet !== undefined) S.sync.scorerSet = j.scorerSet;
   // a round changed while this upload was on its way stays queued for the next one
@@ -105,6 +106,27 @@ function groupFromSheet(jg) {
   if (at > (g.updated || 0)) { S.settings.group = { types: t, updated: at, pushed: at }; applySkinTypes(t); }
   else if (at >= (g.updated || 0)) g.pushed = at;
   save('settings');
+}
+// The roast instructions the admin can rewrite (the script always adds its fixed lines after them)
+const PROMPT_NAMES = { round: 'Round roast (after the round)', pre: 'Pre-round roast', hole: 'Hole roasts', season: 'Season roast' };
+function promptForms() {
+  const P = S.sync.prompts;
+  if (!P || !P.kinds) return '<p class="mute small">Update the Google Sheet script (Shared history → Copy the script; see "Updating the script later" in the setup guide), then tap <b>Sync now</b>: the roast instructions can then be changed here.</p>';
+  return `<p class="mute small">These tell the AI how to write each roast. Change the style, the targets, the running jokes, whatever you like; tap <b>Save</b>, and the next roast uses it. The roasts already avoid starting the way the last few did. Always added after yours, and can't be changed: <i>${esc(P.fixed || '').replace(/\n/g, ' ')}</i>, plus each roast's length.</p>`
+    + ['round', 'pre', 'hole', 'season'].filter(k => P.kinds[k]).map(k => { const x = P.kinds[k];
+      return `<form class="prf" data-k="${k}"><label class="f" for="pr-${k}"><b>${esc(PROMPT_NAMES[k])}</b>${x.custom ? ' · <span class="linkish">your version</span>' : ' · standard'}</label>
+<textarea id="pr-${k}" rows="8" maxlength="3000" spellcheck="true">${esc(x.text)}</textarea>
+<div class="row" style="margin:6px 0 14px"><button class="btn pri">Save</button>${x.custom ? `<button class="btn" type="button" data-a="prdef" data-k="${k}">Back to standard</button>` : ''}</div></form>`; }).join('');
+}
+async function savePrompt(kind, text, done) {
+  if (!S.sync.admin || isScorer()) return toast('Only the admin can change the roast instructions');
+  try {
+    const j = await sheetApi(S.sync.url, S.sync.key, { action: 'setprompt', admin: S.sync.admin, kind, text });
+    if (!j.prompts) return toast('Update the Google Sheet script first (Shared history → Copy the script)');
+    S.sync.prompts = j.prompts; save('sync'); toast(done);
+    const open = document.querySelector('#prd[open]') ? true : false; go('sync');
+    if (open) { const d = document.getElementById('prd'); if (d) d.open = true; }
+  } catch (e) { toast('Not saved: ' + e.message); }
 }
 // The editor for the extra skins on each hole (admin only)
 function skinTypesForm() {
@@ -196,6 +218,7 @@ function adminPanel() {
 <button class="btn" data-a="adminout">Sign out of admin on this phone</button>
 <details ${S.sync.recapKeys && !S.sync.recapKeys.claude ? 'open' : ''}><summary>Round roast keys</summary>${roastKeysForm()}</details>
 <details><summary>Extra skins on each hole</summary>${skinTypesForm()}</details>
+<details id="prd"><summary>Roast instructions (the AI prompt)</summary>${promptForms()}</details>
 <details><summary>Scorer password (for a second phone)</summary><form id="admsc"><p class="mute small">Give this to whoever keeps score on another phone. It can keep score and edit rounds, but can't change passwords or keys, and you can take it away any time. Status: <b>${S.sync.scorerSet ? 'set' : 'not set'}</b>.</p>
 <label class="f" for="nsc">New scorer password</label><input type="password" id="nsc" autocomplete="new-password" style="margin-bottom:10px">
 <div class="row"><button class="btn pri">Save scorer password</button>${S.sync.scorerSet ? '<button class="btn danger" type="button" data-a="clearscorer">Remove it</button>' : ''}</div></form></details>
@@ -298,6 +321,7 @@ const syncActs = {
     if (!await ask(`Sign out of ${isScorer() ? 'scorer' : 'admin'} on this phone? It stays connected, view-only.`, 'Sign out')) return;
     S.sync.admin = ''; S.sync.role = 'viewer'; save('sync'); go('sync');
   },
+  async prdef(b) { if (await ask(`Go back to the standard instructions for the ${PROMPT_NAMES[b.dataset.k].toLowerCase()}? Your version is deleted.`, 'Use standard')) savePrompt(b.dataset.k, '', 'Back to the standard instructions'); },
   async skindef() { if (await ask(`Use the standard list: ${SKIN_TYPES_DEFAULT}?`, 'Use it')) saveSkinTypes(SKIN_TYPES_DEFAULT); },
   async clearscorer() { if (await ask('Remove the scorer password? Any phone using it becomes view-only.', 'Remove')) adminChange({ newScorer: '' }, 'Scorer password removed'); },
 };
@@ -319,6 +343,7 @@ document.addEventListener('submit', e => {
   }
   if (id === 'admf') { e.preventDefault(); adminSignIn(val('adp')); }
   if (id === 'skinf') { e.preventDefault(); saveSkinTypes(val('skl')); }
+  if (e.target.classList.contains('prf')) { e.preventDefault(); const k = e.target.dataset.k, t = val('pr-' + k).trim(); if (!t) return toast('Write something, or tap Back to standard'); savePrompt(k, t, 'Saved. The next roast uses it.'); }
   if (id === 'admpw') {
     e.preventDefault(); const a = val('np1').trim();
     if (a.length < 6) return toast('Use at least 6 characters');

@@ -63,6 +63,13 @@ async function keepAwake(on) {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wantAwake) keepAwake(true); });
 
+// Who gets a handicap stroke on hole i, in one line above the players (only when someone plays with strokes)
+function strokeLine(r, i) {
+  if (!r.players.some(hasNet)) return '';
+  const got = r.players.map((p, pi) => ({ p, n: recv(r, pi)[i] })).filter(x => x.n > 0), hc = r.holes[i].hcp;
+  const why = hc ? `hole handicap ${hc}` : 'no hole handicap on the card';
+  return `<div class="strokes" id="strokes">${got.length ? `<b>Strokes here</b> (${why}): ${got.map(x => `${esc(x.p.name)}${x.n > 1 ? ' ×' + x.n : ''}`).join(', ')}` : `<b>No strokes</b> on this hole (${why})`}</div>`;
+}
 function holeSVG(ch, me) {
   const g = ch.geom, o = g[0], k = Math.cos(o[0] * RAD);
   const xy = p => [(p[1] - o[1]) * k * 111320, (p[0] - o[0]) * 110540];
@@ -206,19 +213,19 @@ ${OSM}<div class="actbar"><button class="btn" data-a="edit">Edit scorecard</butt
     const SK = skinsOn(r) ? skinsCalc(r) : null, hs = SK && SK.hole[i];
     const rows = r.players.map((p, pi) => {
       const v = r.s[pi][i], t = totals(r, pi), rc = recv(r, pi)[i], pv = r.p[pi][i];
-      const sub = (v != null ? `<b style="display:inline;font-size:14px">${esc(scoreName(v, h.par))}</b> · ` : '') + (t.thru ? `${toPar(t.toPar)} thru ${t.thru}` : 'Even') + (SK ? ` · ${sk(SK.total[pi])}` : '');
+      const sub = (v != null ? `<b style="display:inline;font-size:14px">${esc(scoreName(v, h.par))}</b>${rc > 0 ? ` <span class="netis">(net ${esc(scoreName(v - rc, h.par).toLowerCase())})</span>` : ''} · ` : '') + (t.thru ? `${toPar(t.toPar)} thru ${t.thru}` : 'Even') + (SK ? ` · ${sk(SK.total[pi])}` : '');
       const bird = SK && r.skins.birdie && v != null && v < h.par ? h.par - v : 0;
       const skr = SK ? `<div class="skrow">${hs.st === 'won' && hs.p === pi ? `<span class="pill win">Won hole · ${sk(hs.worth)}</span>` : ''}${bird ? `<span class="pill auto">${v - h.par <= -2 ? 'Eagle' : 'Birdie'} +${bird}</span>` : ''}${((r.bx[pi] || [])[i] || []).map((b, bi) => `<button class="pill" data-a="rmsk" data-p="${pi}" data-b="${bi}" aria-label="Remove ${esc(b)} skin">${esc(b)} +1 <span aria-hidden="true">×</span></button>`).join('')}<button class="addsk" data-a="addsk" data-p="${pi}">+ Skin</button></div>` : '';
-      const dots = rc > 0 ? `<span class="dots" role="img" aria-label="${rc} handicap stroke${rc > 1 ? 's' : ''}">${'●'.repeat(Math.min(rc, 6))}</span>` : '';
-      return `<div class="pl ${hs && hs.st === 'won' && hs.p === pi ? 'winner' : ''}"><div><div class="nm"><b>${esc(p.name)}</b>${dots}</div><span class="sub">${sub}</span></div>
+      const dots = rc > 0 ? `<span class="stk" title="Handicap stroke${rc > 1 ? 's' : ''} on this hole"><span aria-hidden="true">${'●'.repeat(Math.min(rc, 3))}</span> ${rc === 1 ? 'gets a stroke' : `gets ${rc} strokes`}</span>` : '';
+      return `<div class="pl ${hs && hs.st === 'won' && hs.p === pi ? 'winner' : ''}"><div><div class="nm"><b>${esc(p.name)}</b></div>${dots}<span class="sub">${sub}</span></div>
 <div class="step"><button data-a="dec" data-p="${pi}" aria-label="${esc(p.name)} one fewer">−</button><button data-a="set" data-p="${pi}" class="val ${v == null ? 'unset' : scoreCls(v - h.par)}" aria-label="${esc(p.name)} score: ${v == null ? 'not entered, tap for par ' + h.par : v + ', ' + esc(scoreName(v, h.par))}">${v ?? h.par}</button><button data-a="inc" data-p="${pi}" aria-label="${esc(p.name)} one more">+</button></div>
 ${r.stats ? statRow(r, pi, i, pv) : ''}${skr}</div>`;
     }).join('');
     app.innerHTML = `<div class="holev" id="hv">
 <h1 class="sr">Hole ${h.n}, par ${h.par}</h1><div class="hh"><div class="num" aria-hidden="true"><small>HOLE</small>${h.n}</div><div class="facts"><span><small>Par</small>${h.par}</span>${h.len ? `<span><small>${unit() === 'm' ? 'Metres' : 'Yards'}</small>${conv(h.len)}</span>` : ''}<span><small>Hcp</small>${h.hcp ?? '–'}</span></div><div class="hbtns"><button class="icon mic" data-a="say" aria-label="Say the scores for hole ${h.n}">🎤 Say it</button>${canUndo(r) ? '<button class="icon" data-a="undo" aria-label="Undo the last change">↶ Undo</button>' : ''}<button class="icon" data-a="edit">Edit pars</button></div></div>
 <div id="gpsbar"></div><div id="hrbar">${holeBar(r)}</div>${sayBar(r, i)}${wxBar(r, i)}
-${hasMap ? `<div class="map ${r.players.length > 2 ? 'compact' : ''}" id="map">${holeSVG(ch, lastFix)}<div class="dist" id="dist"><small>Waiting for GPS…</small></div></div>` : `<div class="nomap mute">No map of this hole yet, so no GPS yardage. Scoring works as normal.</div>`}
-${SK ? `<div class="skbar">${skinStatus(r, SK, i)}</div>` : ''}
+${hasMap ? `<div class="map ${r.players.length > 2 ? 'compact' : ''}" id="map">${holeSVG(ch, lastFix)}<div class="dist" id="dist"><small>Waiting for GPS…</small></div><button class="hvbtn" data-a="hview" aria-label="Hole overview: the whole hole with bunkers, water and your distances">🔍 Hole overview</button></div>` : `<div class="nomap mute">No map of this hole yet, so no GPS yardage. Scoring works as normal.</div>`}
+${strokeLine(r, i)}${SK ? `<div class="skbar">${skinStatus(r, SK, i)}</div>` : ''}
 ${rows}${ctpRow(r, i)}
 <div class="strip" aria-label="Jump to hole">${r.holes.map((x, k) => { const w = SK && SK.hole[k].st === 'won' ? r.players[SK.hole[k].p] : null; return `<button data-a="jump" data-i="${k}" class="${r.s.every(s => s[k] != null) ? 'done' : ''} ${k === i ? 'cur' : ''} ${w ? 'skwin s' + colorSlot(pkey(w.name)) : ''}" aria-label="Hole ${x.n}${w ? ', skin to ' + esc(w.name) : ''}">${x.n}</button>`; }).join('')}</div>
 <nav class="holenav"><button class="btn" data-a="prev" ${i === 0 ? 'disabled' : ''}>‹ ${i ? 'Hole ' + r.holes[i - 1].n : 'Prev'}</button><button class="btn" data-a="card">Card</button><button class="btn ${r.s.every(s => s[i] != null) ? 'pri' : 'dark'}" data-a="next">${last ? 'Finish' : 'Hole ' + r.holes[i + 1].n + ' ›'}</button></nav></div>`;
@@ -623,6 +630,7 @@ const acts = {
     save('round', 'players', 'courses', 'setup'); redirect('hole'); // Back from the first hole goes home, not to a finished setup
     // the weather first (a few seconds at most), so the pre-round roast can use it
     const r0 = S.round; wxStart(r0, true).finally(() => { if (S.round && S.round.id === r0.id) preLeft(S.round); });
+    if (courseHasMap(r0)) featLoad(c); // the bunkers and water for the hole overview, while there's signal at the clubhouse
   },
   say: () => sayOpen(),
   look: b => { const cid = editCid(); if (cid) lookupCard(cid, true); },
@@ -872,7 +880,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 Object.assign(views, statViews, syncViews, { season: seasonView });
-Object.assign(acts, statActs, syncActs, recapActs, betActs);
+Object.assign(acts, statActs, syncActs, recapActs, betActs, hvActs);
+views.hview = hviewView;
 sortRounds(); rosterSync();
 addEventListener('online', () => syncNow(true));
 // Opened from the home-screen icon in the middle of a round (Android may have closed the app while the phone was locked):
