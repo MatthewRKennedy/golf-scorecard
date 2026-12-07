@@ -2,7 +2,7 @@
 // a real app update arriving (and one arriving while the camera is open), and GPS that wobbles on a real course.
 const { chromium } = require('playwright');
 const { makeBackend } = require('./gas-mock.js');
-const fs = require('fs'), path = require('path'), os = require('os'), { spawn, execSync } = require('child_process');
+const fs = require('fs'), path = require('path'), os = require('os'), http = require('http'), { spawn, execSync } = require('child_process');
 const BASE = 'http://localhost:8765/', SCRIPT = 'https://script.google.com/macros/s/RESIL/exec';
 const ECHO = 'https://script.googleusercontent.com/macros/echo?user_content_key=abc&lib=xyz';
 const AND = { viewport: { width: 384, height: 832 }, isMobile: true, hasTouch: true };
@@ -14,7 +14,7 @@ const SIGNIN = '<!DOCTYPE html><html><head><title>Sign in - Google Accounts</tit
   // ---------- 1. the Sheet, behind a local server that behaves like Google's: the POST runs the script and answers
   //    302 to a second address, where the phone collects the result with a GET ----------
   { const backend = makeBackend('birdies', 'eagle123'); let mode = 'ok', posts = 0, echoDelay = 0, pending = null;
-    const http = require('http');
+
     const srv = http.createServer((q, s) => { let body = ''; q.on('data', d => body += d).on('end', async () => {
       const cors = { 'access-control-allow-origin': '*' };
       if (q.method === 'POST' && q.url.startsWith('/macros/s/')) {
@@ -86,9 +86,13 @@ const SIGNIN = '<!DOCTYPE html><html><head><title>Sign in - Google Accounts</tit
   { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gsupd-')), root = path.join(__dirname, '..');
     for (const f of ['index.html', 'app.css', 'sw.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) fs.copyFileSync(path.join(root, f), path.join(dir, f));
     for (const d of ['js', 'google-sheet']) { fs.mkdirSync(path.join(dir, d)); for (const f of fs.readdirSync(path.join(root, d))) fs.copyFileSync(path.join(root, d, f), path.join(dir, d, f)); }
-    const srv = spawn('python3', ['-m', 'http.server', '8766', '--bind', '127.0.0.1'], { cwd: dir, stdio: 'ignore' });
-    await new Promise(r => setTimeout(r, 1200));
-    const U = 'http://localhost:8766/', V0 = fs.readFileSync(path.join(dir, 'sw.js'), 'utf8').match(/const V = '([^']+)'/)[1];
+    // served from this test on a free port, so a server left over from an earlier run can't answer instead
+    const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.gs': 'text/plain', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+    const srv = http.createServer((q, s) => { const f = path.join(dir, decodeURIComponent(q.url.split('?')[0]).replace(/^\/+/, '') || 'index.html');
+      if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.writeHead(404); return s.end('not found'); }
+      s.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }); s.end(fs.readFileSync(f)); });
+    await new Promise(r => srv.listen(0, '127.0.0.1', r));
+    const U = `http://localhost:${srv.address().port}/`, V0 = fs.readFileSync(path.join(dir, 'sw.js'), 'utf8').match(/const V = '([^']+)'/)[1];
     const ctx = await br.newContext({ ...AND }); await ctx.route('**/fonts.**', r => r.abort());
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message));
     await pg.goto(U); await pg.waitForSelector('#app > *'); await pg.evaluate(() => navigator.serviceWorker.ready);
@@ -113,7 +117,7 @@ const SIGNIN = '<!DOCTYPE html><html><head><title>Sign in - Google Accounts</tit
     await pg.evaluate(() => { S.picking = 0; S.scanning = true; document.dispatchEvent(new Event('visibilitychange')); }); await pg.waitForTimeout(800);
     ok('...nor while the photo is being read', await pg.evaluate(() => window.__marker === 1).catch(() => false));
     ok('...no page errors', !errs.length, errs.join('|'));
-    await ctx.close(); srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+    await ctx.close(); srv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 
   // ---------- 4. GPS wobble on a real course (Merion East, recorded from OpenStreetMap) ----------
   { const els = JSON.parse(require('./fixtures/overpass-course-merion.json').body).elements;
