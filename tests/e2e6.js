@@ -81,7 +81,7 @@ const ok = (name, cond, extra = '') => { checks.push([cond ? 'PASS' : 'FAIL', na
   ok('Claude got hole 1: Dave 7 (triple bogey), skin result, running totals', hf && hf.hole === 1 && hf.scores[1].score === 7 && /Triple/i.test(hf.scores[1].result) && hf.running_totals.length === 4 && typeof hf.skin === 'string', hf && `${hf.scores[1].result} | skin: ${hf.skin}`);
   ok('hole roast asks for 20-30 words, same model', /20 to 30 words/.test(hb.system) && hb.model === 'claude-opus-5-5');
   ok('voiced by ElevenLabs', tts.length === 1 && tts[0].text.includes('seven'));
-  ok('hole audio is not stored in the sheet', !(backend.sheets.find(s => s.name === 'Recaps') || { rows: [] }).rows.some(r => String(r[0]).includes('~h')));
+  ok('hole audio is kept in the sheet for the group (row <round id>~h0)', (backend.sheets.find(s => s.name === 'Recaps') || { rows: [] }).rows.some(r => /^[^~]+~h0$/.test(String(r[0]))));
   await pa.click('[data-a="hplay"]'); await pa.waitForTimeout(150);
   ok('tap plays the MP3; button shows Stop', (await pa.evaluate(() => window.__played.length)) === 1 && /Stop/.test(await pa.locator('[data-a="hplay"]').innerText()));
   await pa.waitForTimeout(600);

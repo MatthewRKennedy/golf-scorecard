@@ -240,7 +240,8 @@ async function audit(pg, screen) {
   const sent = call && JSON.parse(call.o.payload), facts = sent && JSON.parse(sent.messages[0].content.split('as JSON:\n')[1].split('\n\nWrite')[0]);
   ok('AI pre-round roast written from shared history', !!facts && facts.rounds_together === 1 && facts.players.length === 4 && facts.last_round && facts.players.every(p => p.rounds_with_this_group === 1), facts && JSON.stringify(facts).slice(0, 300));
   ok('pre-round roast voiced and played', (await pa.evaluate(() => S.round.pre.audio)) && (await pa.click('[data-a="pplay"]').then(() => pa.waitForTimeout(300)).then(() => pa.evaluate(() => window.__played.length))) > 0);
-  ok('pre-round roast is not saved to the sheet', !backend.sheets.find(s => s.name === 'Recaps') || backend.sheets.find(s => s.name === 'Recaps').rows.every(r => !String(r[0]).includes('~pre')));
+  { const rid = await pa.evaluate(() => S.round.id), rc = backend.sheets.find(s => s.name === 'Recaps');
+    ok('pre-round roast recording is kept in the sheet so the whole group can hear it', !!rc && rc.rows.some(r => String(r[0]) === rid + '~pre'), rc && JSON.stringify(rc.rows.map(r => r[0]))); }
   await audit(pa, '23 pre-round roast AI');
 
   for (const c of checks) console.log(c[0], c[1], c[2] ? '· ' + c[2] : '');
