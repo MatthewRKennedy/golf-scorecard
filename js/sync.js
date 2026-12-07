@@ -33,6 +33,9 @@ function sheetRows(r) {
 }
 let syncAgain = false, syncing = null;
 const UP_CHUNK = 8; // rounds per request: a big backlog goes up in pieces, each well inside Apps Script's time limit
+// changes on this phone the sheet hasn't got yet
+const syncWaiting = () => S.outbox.length > 0 || S.delbox.length > 0 || Object.values(S.courses).some(c => c.edited && (c.updated || 0) > (c.pushed || 0))
+  || S.roster.some(p => (p.updated || 0) > (p.pushed || 0)) || !!(S.settings.group && (S.settings.group.updated || 0) > (S.settings.group.pushed || 0));
 function syncNow(force) {
   if (!S.sync.url || !S.sync.key) return Promise.resolve();
   // a change saved while a sync is under way goes in a second one straight after, not whenever the next sync happens
@@ -47,7 +50,8 @@ function syncNow(force) {
       if (e.code === 'badadmin' && admin && S.sync.admin === admin) { S.sync.admin = ''; S.sync.role = 'viewer'; S.sync.err = ''; toast('The password this phone signed in with was changed. It\'s view-only until you sign in again.'); }
       else if (S.sync.url === url) S.sync.err = e.message || 'sync failed';
     } finally { syncing = null; }
-    if (syncAgain && S.sync.url === url && !S.sync.err) { syncAgain = false; setTimeout(() => syncNow(true), 0); } else syncAgain = false;
+    if (syncAgain && S.sync.url === url && !S.sync.err && admin && syncWaiting()) setTimeout(() => syncNow(true), 0);
+    syncAgain = false;
     save('sync', 'outbox', 'delbox', 'rounds', 'courses', 'roster');
     const v = (location.hash.slice(1) || 'home').split('-')[0];
     const typing = document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
