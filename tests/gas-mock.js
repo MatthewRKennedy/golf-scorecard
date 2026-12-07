@@ -81,16 +81,19 @@ function makeBackend(key, adminPw = 'eagle123') {
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: s => ({ s, setMimeType() { return this; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: k => { delete props[k]; } }) },
     UrlFetchApp: { fetch: (url, o = {}) => { const r = net.handler(url, o); net.calls.push({ url, o, code: r.code }); return { getResponseCode: () => r.code, getContentText: () => r.text || '', getContent: () => [...(Buffer.isBuffer(r.bytes) ? r.bytes : Buffer.from(r.bytes || ''))] }; } },
+    // Gmail: set mail.denied to act like a script nobody has allowed to send email yet, mail.quota for the daily limit
+    MailApp: { getRemainingDailyQuota: () => { if (mail.denied) throw new Error('You do not have permission to call MailApp.getRemainingDailyQuota. Required permissions: https://www.googleapis.com/auth/script.send_mail'); return mail.quota; },
+      sendEmail: o => { if (mail.denied) throw new Error('You do not have permission to call MailApp.sendEmail'); if (mail.fail) throw new Error(mail.fail); mail.sent.push(o); mail.quota -= String(o.to).split(',').length; } },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] ?? null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
     Utilities: { DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       base64Encode: bytes => Buffer.from(bytes.map(b => b & 255)).toString('base64'),
       computeDigest: (alg, str) => [...require('crypto').createHash('sha256').update(str, 'utf8').digest()].map(b => b > 127 ? b - 256 : b) } };
-  const props = {}, cache = {}, lock = { busy: false, held: false, waits: 0, leaks: 0 }, net = { calls: [], handler: () => ({ code: 500, text: 'no handler' }) };
+  const mail = { sent: [], quota: 100, denied: false, fail: '' }, props = {}, cache = {}, lock = { busy: false, held: false, waits: 0, leaks: 0 }, net = { calls: [], handler: () => ({ code: 500, text: 'no handler' }) };
   const src = fs.readFileSync(require('path').join(__dirname, '..', 'google-sheet', 'Code.gs'), 'utf8').replace("'change-this-passphrase';", JSON.stringify(key) + ';').replace("'change-this-admin-password';", JSON.stringify(adminPw) + ';');
   vm.createContext(ctx); vm.runInContext(src, ctx);
   // Apps Script frees a lock when the request ends; a lock still held then is a bug in Code.gs, counted in lock.leaks
   const run = f => { const out = f(); if (lock.held) { lock.leaks++; lock.held = false; } return JSON.parse(out.s); };
-  return { sheets, props, cache, net, lock, sheet: n => sheets.find(s => s.name === n) || null,
+  return { sheets, props, cache, net, lock, mail, sheet: n => sheets.find(s => s.name === n) || null,
     post: body => run(() => ctx.doPost({ postData: { contents: body } })), get: params => run(() => ctx.doGet({ parameter: params })) };
 }
 module.exports = { makeBackend, cell, CELL_MAX };

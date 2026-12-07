@@ -86,6 +86,7 @@ function roundFacts(r) {
     return o;
   });
   const f = { course: r.courseName, date: r.date, holes: r.holes.length, par: r.holes.reduce((a, h) => a + h.par, 0), players, hole_by_hole };
+  if (r.wx) f.weather = wxFacts(r.wx);
   if (sideOn(r)) { f.side_bets = sideSummary(r); const m = roundMoney(r); players.forEach((o, pi) => { o.money_all_bets = m[pi]; }); }
   const pay = settleLines(r); if (pay.length) f.settle_up = pay;
   if (SK) {
@@ -143,6 +144,7 @@ function localRoast(f, narr) {
     if (mo && mo.money < 0) say([mo.name], `${mo.name} paid out ${bucks(mo.money)}. That's not golf, that's a fucking charitable donation.`);
   }
   ps.forEach(p => { if (p.bio) { const j = bioJokes(p.name, p.bio); if (j.length) say([p.name], pickOne(j)); } });
+  if (f.weather && ps.length) { const v = full.length ? full.slice().sort((a, b) => b.gross - a.gross)[0] : ps[0], j = wxJokes(wxBack(f.weather), v.name); if (j.length) cand.splice(1, 0, { who: v.name, text: pickOne(j) }); }
   // spread it around: everyone gets roasted, nobody gets more than two jokes, about 30 seconds in all
   const lines = [], count = dict();
   const take = c => { lines.push(c.text); count[c.who] = (count[c.who] || 0) + 1; };
@@ -277,6 +279,7 @@ function holeFacts(r, i) {
     const bonus = r.players.flatMap((p, pi) => SK.tags[pi].filter(x => x.n === h.n).map(x => `${spoken(p.name)}: ${x.t}`));
     if (bonus.length) f.bonus_skins = bonus;
   }
+  if (r.wx) { f.weather = wxFacts(r.wx); const hw = holeWind(r, i); if (hw) f.wind_on_this_hole = hw; }
   return f;
 }
 const HOLE_OPEN = {
@@ -286,12 +289,15 @@ const HOLE_OPEN = {
 function localHoleQuip(f, narr) {
   const sc = f.scores.filter(x => x.score != null).map(x => Object.assign({ d: x.score - f.par }, x)), lines = [];
   const worst = sc.slice().sort((a, b) => b.d - a.d)[0], best = sc.slice().sort((a, b) => a.d - b.d)[0];
-  if (worst && worst.d >= 2) lines.push(`${worst.name} made ${an(worst.score)} on a par ${f.par}. ${pickOne(['Jesus wept.', 'Somebody take his fucking clubs away.', 'That is not a score, that is a cry for help.', 'Even his ball wanted to quit.'])}`);
+  const windy = f.weather && f.weather.wind_mph >= 15 ? `${f.weather.wind_mph} mile an hour wind${f.wind_on_this_hole ? ', ' + f.wind_on_this_hole : ''}` : '';
+  if (worst && worst.d >= 2 && windy) lines.push(`${worst.name} made ${an(worst.score)} on a par ${f.par}. ${windy}, and he still found a way to make it his own fault.`);
+  else if (worst && worst.d >= 2) lines.push(`${worst.name} made ${an(worst.score)} on a par ${f.par}. ${pickOne(['Jesus wept.', 'Somebody take his fucking clubs away.', 'That is not a score, that is a cry for help.', 'Even his ball wanted to quit.'])}`);
   const tp = sc.find(x => x.putts >= 3);
   if (tp && lines.length < 2) lines.push(`${tp.name} ${tp.putts === 3 ? 'three-putted' : 'took ' + tp.putts + ' putts'}. The hole was right fucking there.`);
   if (best && best.d <= -1 && lines.length < 2) lines.push(`${best.name} ${best.score === 1 ? 'made a fucking hole in one' : best.d <= -2 ? 'eagled it' : 'birdied it'}, and now we will never hear the end of it.`);
   if (f.skin && /won/.test(f.skin) && lines.length < 2) { const w = f.skin.split(' won ')[0]; lines.push(`${w} takes ${f.skin.split(' won ')[1].replace(/ \(.*/, '')}. Lucky bastard.`); }
   if (f.skin && /riding/.test(f.skin) && lines.length < 2) { const x = f.skin.split(', ')[1].replace(' now riding on the next hole', ''); lines.push(`Nobody won shit. ${x} ${/^1 /.test(x) ? 'rides' : 'ride'} to the next hole.`); }
+  if (windy && worst && worst.d === 1 && lines.length < 2) lines.push(`${windy}, and ${worst.name} blamed it for his bogey. Sure, buddy.`);
   if (!lines.length) lines.push(pickOne(['Pars and bogeys all round. Riveting stuff, truly.', 'Nothing happened. Like your love lives.']));
   return capFirst([(HOLE_OPEN[narr] || HOLE_OPEN.commentator)(f.hole), ...lines.slice(0, 2)].join(' '));
 }
@@ -365,7 +371,7 @@ function preFacts(r) {
     // no history together yet: a first-tee roast is still possible from what the group wrote about them
     const ps = r.players.map((p, j) => { const o = { name: spoken(p.name), note: 'first round with this group' }, bio = bioOf(p.name), ix = indexFor(keys[j]);
       if (bio) o.bio = bio; if (ix) o.handicap_index = Math.round(ix.v * 10) / 10; if (hasStrokes(p) && hval(p.strokes)) o.strokes_today = hval(p.strokes); return o; });
-    return ps.some(o => o.bio) ? { course_today: r.courseName, holes_today: r.holes.length, rounds_together: 0, skins_today: skinsToday, players: ps } : null;
+    return ps.some(o => o.bio) ? { course_today: r.courseName, holes_today: r.holes.length, rounds_together: 0, skins_today: skinsToday, weather_now: wxFacts(r.wx), players: ps } : null;
   }
   const lowWins = dict();
   past.forEach(x => {
@@ -404,7 +410,7 @@ function preFacts(r) {
   const last = past[0], lk = last.players.map(p => pkey(p.name)), SK = skinsOn(last) ? skinsCalc(last) : null;
   const lastRound = { date: last.date, course: last.courseName, results: last.players.map((p, pi) => { const t = totals(last, pi), x = { name: spoken(p.name), gross: t.thru ? t.g : null }, m = roundMoney(last); if (SK) x.skins = SK.total[pi]; if (m) x.money = m[pi]; return x; }).filter((_, pi) => keys.includes(lk[pi])) };
   return { course_today: r.courseName, holes_today: r.holes.length, rounds_together: past.length, first_round_together: past[past.length - 1].date, at_this_course_before: past.filter(x => x.courseId === r.courseId).length,
-    skins_today: skinsToday, players, last_round: lastRound };
+    skins_today: skinsToday, weather_now: wxFacts(r.wx), players, last_round: lastRound };
 }
 const PRE_OPEN = {
   commentator: n => `Good morning, and welcome to round ${n} of this long-running tragedy.`,
@@ -428,6 +434,7 @@ function localPre(f, narr) {
   const fill = shuffle([n => `${n}, you're here too. Try not to embarrass yourself. Again.`, n => `${n}, the bar is on the floor. Try not to trip over it.`, n => `${n} is here, God knows why.`, n => `${n}, we're all praying for you. Mostly for your ball.`]);
   const fresh = shuffle([n => `And ${n} is new. Welcome, sucker.`, n => `Fresh meat today: ${n}. Hide your wallet.`, n => `${n} is new here. Nobody warned you, did they?`]);
   ps.forEach((p, i) => say(p.name, p.note ? fresh[i % fresh.length](p.name) : fill[i % fill.length](p.name)));
+  if (f.weather_now && ps.length) lines.splice(Math.min(1, lines.length), 0, pickOne(wxPre(f.weather_now, ps)));
   bioExtras(ps, lines, bioUsed);
   const open = f.rounds_together ? (PRE_OPEN[narr] || PRE_OPEN.commentator)(f.rounds_together + 1, ps.length) : `Ladies and gentlemen, ${crew(ps.length)} tee it up together for the very first time. God help us.`;
   return capFirst([open, ...lines].join(' '));
@@ -461,7 +468,79 @@ function preBar(r) {
   return `<button class="hrbar" data-a="pplay" aria-pressed="${RC.playing === key}">${lab}<span class="xtag">Explicit</span></button>`;
 }
 
+// weather facts back into the shape wxJokes reads
+const wxBack = f => ({ t: f.temperature_f, wind: f.wind_mph, code: Number(Object.keys(WX_CODES).find(k => WX_CODES[k] === f.conditions)) });
+// before the round: what the weather is about to do to them
+function wxPre(f, ps) {
+  const n = ps[Math.floor(Math.random() * ps.length)].name, out = [];
+  if (f.wind_mph >= 15) out.push(`It's blowing ${f.wind_mph} out there today, so ${n} finally has an excuse that isn't his swing.`, `${f.wind_mph} mile an hour wind. ${n}, that slice of yours is going to end up in the next county.`);
+  if (/rain|drizzle|shower|thunder/.test(f.conditions || '')) out.push(`It's raining. ${n}, the course is wet, and so is your excuse.`);
+  if (f.temperature_f != null && f.temperature_f <= 45) out.push(`${f.temperature_f} degrees. ${n}'s balls are going nowhere today, on or off the course.`);
+  if (f.temperature_f != null && f.temperature_f >= 90) out.push(`${f.temperature_f} degrees. ${n}, drink some water, you're already the worst thing out here.`);
+  return out.length ? out : [`${f.conditions ? 'Conditions: ' + f.conditions + '.' : 'Decent weather.'} So no excuses today, ${n}.`];
+}
+/* ---------- emailing the round ---------- */
+// A player's roster entry, following a merge ("Matt" was folded into "Matthew")
+function rosterOf(name) {
+  let p = S.roster.find(x => x.key === pkey(name));
+  for (let k = 0; k < 6 && p && p.removed && p.into; k++) { const into = p.into; p = S.roster.find(x => x.key === into); }
+  return p || null;
+}
+// Who gets the email: [{name, key, email}] for everyone in the round, email '' if none saved
+const mailPeople = r => r.players.map(p => { const q = rosterOf(p.name); return { name: p.name, key: q ? q.key : pkey(p.name), email: q && emailOk(q.email) ? q.email : '' }; });
+// The email itself, in sections the script turns into a tidy message: scores, skins, money, weather, the roast
+function mailContent(r) {
+  const SK = skinsOn(r) ? skinsCalc(r) : null, net = r.players.some(hasNet), out = [];
+  const order = r.players.map((p, pi) => ({ p, pi, t: totals(r, pi) })).filter(x => x.t.thru)
+    .sort((a, b) => (net ? (a.t.netToPar ?? a.t.toPar) - (b.t.netToPar ?? b.t.toPar) : a.t.toPar - b.t.toPar));
+  const full = order.length && order.every(x => x.t.thru === r.holes.length);
+  out.push({ h: 'Scores', rows: [['Player', 'Score', 'To par', ...(net ? ['Net'] : [])],
+    ...order.map(x => [x.p.name + (x.t.thru < r.holes.length ? ` (thru ${x.t.thru})` : ''), String(x.t.g), toPar(x.t.toPar), ...(net ? [hasNet(x.p) ? `${x.t.net} (${toPar(x.t.netToPar)})` : '–'] : [])])] });
+  if (SK) {
+    const val = amt(r.skins.value);
+    out.push({ h: 'Skins' + (val ? ` (${usd(val)} a skin)` : ''), rows: [['Player', 'Skins', ...(SK.money ? ['Won/lost'] : [])],
+      ...r.players.map((p, pi) => ({ p, pi })).sort((a, b) => SK.total[b.pi] - SK.total[a.pi])
+        .map(({ p, pi }) => [p.name + (SK.tags[pi].length ? ` (incl. ${SK.tags[pi].map(x => x.t + (x.x > 1 ? ' x' + x.x : '')).join(', ')})` : ''), String(SK.total[pi]), ...(SK.money ? [money(SK.money[pi])] : [])])] });
+    if (SK.carry) out.push({ h: '', text: `${sk(SK.carry)} never got won (still tied at the end).` });
+  }
+  const side = sideSummary(r); if (side.length) out.push({ h: 'Side bets', text: side.join('\n') });
+  const pay = settleLines(r); if (pay.length) out.push({ h: 'Settle up', text: pay.join('\n') });
+  if (r.wx) out.push({ h: 'Weather', text: wxText(r.wx) });
+  if (r.recap && r.recap.text) out.push({ h: 'The roast', text: r.recap.text.replace(/\[[^\]]{1,30}\]\s*/g, '') });
+  const top = full && order.length > 1 ? order[0].p.name : '';
+  return { subject: `⛳ ${r.courseName} · ${fmtDate(r.date)}${top ? ` · ${top} wins` : ''}`.slice(0, 150), sections: out };
+}
+// Plain text of the same, for the phone's own email app
+const mailText = c => c.sections.map(x => (x.h ? x.h.toUpperCase() + '\n' : '') + (x.rows ? x.rows.slice(1).map(row => row.join('  ·  ')).join('\n') : x.text)).join('\n\n');
+const MAIL = { busy: '' };
+async function mailRound(r) {
+  if (!r || MAIL.busy) return;
+  const ppl = mailPeople(r), to = ppl.filter(x => x.email), none = ppl.filter(x => !x.email);
+  if (!to.length) return toast('Nobody in this round has an email saved. Add them under Players & handicaps (tap a player).');
+  if (!await ask(`Email the round to ${to.map(x => x.name).join(', ')}?${none.length ? ` (No email saved for ${none.map(x => x.name).join(', ')}.)` : ''} It has the scores, skins, money and a roast.`, 'Send email')) return;
+  // the funny part: the round's roast, written now if it hasn't been
+  if (!r.recap) { toast('Writing the roast first…'); await makeRecap(r); r = S.rounds.find(x => x.id === r.id) || r; }
+  const c = mailContent(r);
+  if (!(S.sync.url && S.sync.admin)) return mailApp(to, c);
+  MAIL.busy = r.id; mailBtn();
+  try {
+    const j = await sheetApi(S.sync.url, S.sync.key, { action: 'email', admin: S.sync.admin, id: r.id, to: to.map(x => x.key), subject: c.subject, sections: c.sections }, 60000);
+    if (typeof j.sent !== 'number') { // a script from before emails treats this as a plain sync
+      if (await ask('Your Google Sheet script is older than this app, so it can\'t send email yet. Update it (Shared history → Copy the script), or send this one from your phone\'s email app now.', 'Use my email app')) mailApp(to, c);
+    } else toast(`Emailed ${j.sent} player${j.sent === 1 ? '' : 's'}${j.missing ? `. ${j.missing} had no email on the sheet yet: sync, then send again` : ''}`);
+  } catch (e) {
+    const why = e.code === 'nomail' ? 'Google hasn\'t been allowed to send email for the script yet: see "Emailing the round" in the setup guide' : e.message;
+    if (await ask(`The email didn't send (${why}). Send it from your phone's email app instead?`, 'Use my email app')) mailApp(to, c);
+  } finally { MAIL.busy = ''; mailBtn(); }
+}
+const mailBtn = () => { const b = document.getElementById('mailb'); if (b) { b.disabled = !!MAIL.busy; b.innerHTML = MAIL.busy ? '<span class="spin"></span>Sending…' : '📧 Email the round'; } };
+function mailApp(to, c) {
+  let body = mailText(c); if (body.length > 1800) body = body.slice(0, 1800) + '…';
+  location.href = 'mailto:' + to.map(x => encodeURIComponent(x.email)).join(',') + '?subject=' + encodeURIComponent(c.subject) + '&body=' + encodeURIComponent(body);
+}
+
 const recapActs = {
+  mail: b => mailRound(S.rounds.find(x => x.id === b.dataset.id)),
   pplay: () => { const r = S.round; if (r && r.pre) playClip(preKey(r), r.pre, () => cachedBlob(preKey(r))); },
   hplay: b => { const r = S.round, i = +b.dataset.i, rec = r && r.hr && r.hr[i]; if (rec) playClip(holeKey(r, i), rec, () => cachedBlob(holeKey(r, i))); },
   rplay: b => { const r = S.rounds.find(x => x.id === b.dataset.id); if (r && r.recap) playRecap(r); },

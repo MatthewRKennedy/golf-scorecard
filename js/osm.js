@@ -265,3 +265,101 @@ function shrinkPhoto(file, max = 2000) {
     im.src = url;
   });
 }
+
+/* ---------- weather at the course (Open-Meteo: free, no key, works from any site) ---------- */
+// Fetched when a round starts and again every hour or so; kept on the round as r.wx (°F and mph, whatever the
+// phone shows) so the roasts, the hole screen and the email can all use it.
+const WX = { busy: false, tried: 0 };
+const WX_CODES = { 0: 'clear skies', 1: 'mostly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'freezing fog', 51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle',
+  56: 'freezing drizzle', 57: 'freezing drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 66: 'freezing rain', 67: 'freezing rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow',
+  77: 'snow', 80: 'rain showers', 81: 'rain showers', 82: 'violent rain showers', 85: 'snow showers', 86: 'snow showers', 95: 'thunderstorms', 96: 'thunderstorms with hail', 99: 'thunderstorms with hail' };
+const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const compass = deg => COMPASS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
+const WX_URL = 'https://api.open-meteo.com/v1/forecast';
+function wxWhere(r) {
+  const c = S.courses[r.courseId];
+  if (c && isFinite(c.lat) && isFinite(c.lon) && (c.lat || c.lon)) return [+c.lat, +c.lon];
+  return typeof lastFix !== 'undefined' && lastFix ? lastFix : null;
+}
+// The weather right now, or null (offline, server down, nonsense answer)
+async function wxGet(lat, lon) {
+  const u = WX_URL + '?latitude=' + lat.toFixed(3) + '&longitude=' + lon.toFixed(3)
+    + '&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m'
+    + '&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto';
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
+  try {
+    const res = await fetch(u, { signal: ac.signal }); if (!res.ok) return null;
+    const c = (await res.json() || {}).current; if (!c || typeof c !== 'object') return null;
+    const n = (v, lo, hi) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi ? Math.round(v) : null;
+    const o = { at: Date.now(), t: n(c.temperature_2m, -60, 140), feels: n(c.apparent_temperature, -80, 160), wind: n(c.wind_speed_10m, 0, 200), gust: n(c.wind_gusts_10m, 0, 250),
+      dir: n(c.wind_direction_10m, 0, 360), code: n(c.weather_code, 0, 99), rain: typeof c.precipitation === 'number' && c.precipitation > 0 ? Math.round(c.precipitation * 100) / 100 : 0 };
+    return o.t == null && o.wind == null ? null : o;
+  } catch (e) { return null; } finally { clearTimeout(t); }
+}
+// Fetch (or refresh) the weather for the round in progress. force: at the start of a round.
+async function wxStart(r, force) {
+  if (!r || WX.busy || navigator.onLine === false) return;
+  if (!force && ((r.wx && Date.now() - r.wx.at < 3600000) || Date.now() - WX.tried < 600000)) return;
+  const at = wxWhere(r); if (!at) return;
+  WX.busy = true; WX.tried = Date.now();
+  try {
+    const w = await wxGet(at[0], at[1]);
+    const live = S.round && S.round.id === r.id ? S.round : null;
+    if (!w || !live) return;
+    live.wx = w; stamp(live); save('round'); wxRefresh();
+  } finally { WX.busy = false; }
+}
+const wxMetric = () => S.settings.units === 'm';
+const wxTemp = f => wxMetric() ? Math.round((f - 32) * 5 / 9) + '°C' : f + '°F';
+const wxSpeed = m => wxMetric() ? Math.round(m * 1.609) + ' km/h' : m + ' mph';
+// "54°F, wind 18 mph from the NW (gusts 26), light rain"
+function wxText(w) {
+  if (!w) return '';
+  const out = [];
+  if (w.t != null) out.push(wxTemp(w.t) + (w.feels != null && Math.abs(w.feels - w.t) >= 5 ? ` (feels like ${wxTemp(w.feels)})` : ''));
+  if (w.wind != null) out.push(w.wind < 3 ? 'no wind' : `wind ${wxSpeed(w.wind)}${w.dir != null ? ' from the ' + compass(w.dir) : ''}${w.gust != null && w.gust >= w.wind + 5 ? `, gusting ${wxSpeed(w.gust).replace(/ .*/, '')}` : ''}`);
+  if (w.code != null && WX_CODES[w.code]) out.push(WX_CODES[w.code]);
+  return out.join(', ');
+}
+// Which way the wind blows on hole i, from the tee toward the green: null without a map or wind
+function holeWind(r, i) {
+  const w = r && r.wx, ch = courseHole(r, i);
+  if (!w || w.dir == null || !(w.wind >= 5) || !ch || !ch.geom || ch.geom.length < 2) return null;
+  const a = ch.geom[0], b = ch.green && ch.green.length ? centroid(ch.green) : ch.geom[ch.geom.length - 1];
+  const head = Math.atan2((b[1] - a[1]) * Math.cos(a[0] * RAD), b[0] - a[0]) / RAD; // degrees from north, the way the hole plays
+  const rel = (((w.dir - head) % 360) + 360) % 360; // where the wind comes from, seen from the tee
+  return rel <= 35 || rel >= 325 ? 'into the wind' : rel >= 145 && rel <= 215 ? 'downwind'
+    : rel < 75 ? 'into the wind, from the right' : rel <= 105 ? 'crosswind, right to left' : rel < 145 ? 'helping wind, from the right'
+    : rel < 255 ? 'helping wind, from the left' : rel <= 285 ? 'crosswind, left to right' : 'into the wind, from the left';
+}
+// For the roast writers: plain numbers in American units, the way they'd say it
+function wxFacts(w) {
+  if (!w) return undefined;
+  const o = {};
+  if (w.t != null) o.temperature_f = w.t;
+  if (w.feels != null && Math.abs(w.feels - w.t) >= 5) o.feels_like_f = w.feels;
+  if (w.wind != null) o.wind_mph = w.wind;
+  if (w.gust != null && w.gust >= (w.wind || 0) + 5) o.gusts_mph = w.gust;
+  if (w.dir != null && w.wind >= 3) o.wind_from = compass(w.dir);
+  if (w.code != null && WX_CODES[w.code]) o.conditions = WX_CODES[w.code];
+  if (w.rain) o.rain_last_hour_inches = w.rain;
+  return o;
+}
+// The line on the hole screen
+function wxBar(r, i) {
+  const w = r && r.wx; if (!w) return '<div id="wxbar" hidden></div>';
+  const hw = holeWind(r, i);
+  return `<div id="wxbar" class="mute small wxbar">${w.wind != null && w.wind >= 3 ? '🌬️' : '🌤️'} ${esc(wxText(w))}${hw ? ` · <b>${esc(hw)}</b> on this hole` : ''}</div>`;
+}
+function wxRefresh() { const el = document.getElementById('wxbar'); if (el && S.round && location.hash === '#hole') el.outerHTML = wxBar(S.round, S.round.cur); }
+// The joke book's weather lines, for when the wind or the cold or the rain is worth a mention
+function wxJokes(w, name) {
+  if (!w) return [];
+  const out = [], c = WX_CODES[w.code] || '';
+  if (w.wind >= 15) out.push(`It was blowing ${w.wind} miles an hour out there, and ${name} will blame every fucking shot on it. The wind didn't three-putt, ${name}.`,
+    `${w.wind} mile an hour wind today. ${name}'s ball spent more time in the air than his brain did on the course.`);
+  if (/rain|drizzle|shower|thunder/.test(c)) out.push(`It rained, and ${name} still stank worse than the wet dog smell in the cart.`);
+  if (w.t != null && w.t <= 45) out.push(`It was ${w.t} degrees, and ${name}'s putter was even colder.`);
+  if (w.t != null && w.t >= 90) out.push(`${w.t} degrees out there. ${name} was sweating like a sinner in church, and played like one too.`);
+  return out;
+}

@@ -90,7 +90,7 @@ If that doesn't work: open **https://raw.githubusercontent.com/MatthewRKennedy/g
 
 1. Go back to the **Apps Script** tab.
 2. Click anywhere inside the code in the middle, press **Ctrl+A** (⌘A) to select the `myFunction` lines, and press **Delete**. The editor is now empty.
-3. Press **Ctrl+V** (⌘V) to paste. You should now see a long script (about 520 lines) starting with `/**` and a comment about the Golf Scorecard.
+3. Press **Ctrl+V** (⌘V) to paste. You should now see a long script (about 610 lines) starting with `/**` and a comment about the Golf Scorecard.
 
 ### 4f. Put in your passphrase and password
 
@@ -206,6 +206,17 @@ When the app's script changes (I'll tell you when it matters), the address and e
 5. Under **Version**, choose **New version**. Click **Deploy**, then **Done**.
 
 Don't use **New deployment** for updates: that creates a *different* address, and every phone would need reconnecting.
+
+### Emailing the round (once)
+
+**📧 Email the round** sends the email from your Gmail through the script, and Google wants your OK for that first:
+
+1. In the Apps Script editor, find the drop-down at the top that shows a function name (next to **Run** and **Debug**). Choose **allowEmail**.
+2. Click **Run**. A box says *Authorization required*: click **Review permissions**, choose your Google account, click **Advanced** → **Go to … (unsafe)** (it's your own script) → **Allow**. It now includes *Send email as you*.
+3. At the bottom, the log says something like *OK: this script can send 100 more emails today.*
+4. Do the **New version** deploy above (steps 4–5) if you haven't since pasting the script.
+
+Then add each player's email: in the app, **Players & handicaps** → tap the player → **email** → **Save email**. Only the admin's and scorer's phones see emails. Google lets a normal Gmail account send to about 100 people a day this way, and the script sends at most 10 emails an hour.
 
 ## Part 5. Give the app to your group
 

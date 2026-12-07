@@ -1,0 +1,8 @@
+{
+ "recorded": "2026-12-07",
+ "url": "https://api.open-meteo.com/v1/forecast (current conditions, \u00b0F and mph)",
+ "note": "in Open-Meteo's documented answer format; the sandbox's shared address had used up the free daily limit, so `node tests/live.js --record` replaces this with a real answer when it can",
+ "status": 200,
+ "contentType": "application/json; charset=utf-8",
+ "body": "{\"latitude\": 38.87, \"longitude\": -77.03, \"generationtime_ms\": 0.06, \"utc_offset_seconds\": -18000, \"timezone\": \"America/New_York\", \"timezone_abbreviation\": \"GMT-5\", \"elevation\": 3.0, \"current_units\": {\"time\": \"iso8601\", \"interval\": \"seconds\", \"temperature_2m\": \"\\u00b0F\", \"apparent_temperature\": \"\\u00b0F\", \"precipitation\": \"inch\", \"weather_code\": \"wmo code\", \"wind_speed_10m\": \"mp/h\", \"wind_direction_10m\": \"\\u00b0\", \"wind_gusts_10m\": \"mp/h\"}, \"current\": {\"time\": \"2026-12-07T14:45\", \"interval\": 900, \"temperature_2m\": 47.6, \"apparent_temperature\": 37.9, \"precipitation\": 0.0, \"weather_code\": 3, \"wind_speed_10m\": 19.7, \"wind_direction_10m\": 312, \"wind_gusts_10m\": 31.1}}"
+}

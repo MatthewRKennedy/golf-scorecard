@@ -1,0 +1,8 @@
+{
+ "recorded": "2026-12-07",
+ "url": "https://api.open-meteo.com/v1/forecast?latitude=38.872&longitude=-77.028&current=...",
+ "note": "real answer: the free daily limit is per address, and this sandbox shares one",
+ "status": 429,
+ "contentType": "application/json; charset=utf-8",
+ "body": "{\"error\":true,\"reason\":\"Daily API request limit exceeded. Please try again tomorrow.\"}"
+}

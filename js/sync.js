@@ -31,11 +31,12 @@ function sheetRows(r) {
       r.stats && st.pHoles ? st.putts : '', r.stats && st.firN ? `${st.fir} of ${st.firN}` : '', r.stats && st.girN ? `${st.gir} of ${st.girN}` : '', ...hs, r.id];
   });
 }
-let syncing = null;
+let syncAgain = false, syncing = null;
 const UP_CHUNK = 8; // rounds per request: a big backlog goes up in pieces, each well inside Apps Script's time limit
 function syncNow(force) {
   if (!S.sync.url || !S.sync.key) return Promise.resolve();
-  if (syncing) return syncing;
+  // a change saved while a sync is under way goes in a second one straight after, not whenever the next sync happens
+  if (syncing) { if (force) syncAgain = true; return syncing; }
   const admin = S.sync.admin, url = S.sync.url;
   if (!force && Date.now() - S.sync.last < 120000 && !(admin && (S.outbox.length || S.delbox.length))) return Promise.resolve();
   syncing = (async () => {
@@ -46,6 +47,7 @@ function syncNow(force) {
       if (e.code === 'badadmin' && admin && S.sync.admin === admin) { S.sync.admin = ''; S.sync.role = 'viewer'; S.sync.err = ''; toast('The password this phone signed in with was changed. It\'s view-only until you sign in again.'); }
       else if (S.sync.url === url) S.sync.err = e.message || 'sync failed';
     } finally { syncing = null; }
+    if (syncAgain && S.sync.url === url && !S.sync.err) { syncAgain = false; setTimeout(() => syncNow(true), 0); } else syncAgain = false;
     save('sync', 'outbox', 'delbox', 'rounds', 'courses', 'roster');
     const v = (location.hash.slice(1) || 'home').split('-')[0];
     const typing = document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
@@ -69,10 +71,13 @@ async function syncPass(admin, url) {
   const courses = !admin ? [] : Object.values(S.courses).filter(c => c.edited && (c.updated || 0) > (c.pushed || 0)).map(c => ({ id: c.id, updated: c.updated || 0, json: JSON.stringify(stripCourse(c)) }));
   const players = !admin ? [] : S.roster.filter(p => (p.updated || 0) > (p.pushed || 0)).map(p => ({ key: p.key, updated: p.updated, json: JSON.stringify(p) }));
   // while more rounds are queued behind these, skip downloading the history: the last request fetches it once
-  const j = await sheetApi(url, S.sync.key, { action: 'sync', admin: admin || undefined, rounds, courses, players, deletes: sentD, upOnly: more || undefined }, rounds.length > 2 ? 90000 : 45000);
+  // the admin's list of extra skins goes to the sheet, which hands it to every phone
+  const g = S.settings.group, group = admin && !isScorer() && g && (g.updated || 0) > (g.pushed || 0) ? { skinTypes: g.types, updated: g.updated } : undefined;
+  const j = await sheetApi(url, S.sync.key, { action: 'sync', admin: admin || undefined, rounds, courses, players, deletes: sentD, upOnly: more || undefined, group }, rounds.length > 2 ? 90000 : 45000);
   if (S.sync.url !== url) return false; // this phone was pointed at another sheet meanwhile
   if (admin && j.viewKey) S.sync.key = j.viewKey;
   if (j.recapKeys) S.sync.recapKeys = j.recapKeys;
+  groupFromSheet(j.group);
   S.sync.role = j.role || (admin ? 'admin' : 'viewer'); if (j.scorerSet !== undefined) S.sync.scorerSet = j.scorerSet;
   // a round changed while this upload was on its way stays queued for the next one
   S.outbox = S.outbox.filter(id => { if (!sentR.includes(id)) return true; const x = rounds.find(q => q.id === id); if (!x) return false; const now = S.rounds.find(q => q.id === id); return !!now && (now.updated || 0) !== x.updated; });
@@ -87,6 +92,32 @@ async function syncPass(admin, url) {
   Object.assign(S.sync, { last: Date.now(), err: '', sheet: /^https:\/\/docs\.google\.com\//.test(j.sheet || '') ? j.sheet : S.sync.sheet });
   save('sync', 'outbox', 'delbox', 'courses', 'roster');
   return more && sentR.length > 0;
+}
+// The group settings the sheet sent (older scripts send none): a newer list of extra skins replaces this phone's
+function groupFromSheet(jg) {
+  if (!jg || typeof jg !== 'object') return;
+  const at = Number(jg.updated) || 0, t = skinTypesClean(jg.skinTypes), g = S.settings.group || {};
+  if (!t || !at) return;
+  if (at > (g.updated || 0)) { S.settings.group = { types: t, updated: at, pushed: at }; applySkinTypes(t); }
+  else if (at >= (g.updated || 0)) g.pushed = at;
+  save('settings');
+}
+// The editor for the extra skins on each hole (admin only)
+function skinTypesForm() {
+  const now = (S.settings.group && S.settings.group.types) || S.skinPrefs.types;
+  return `<form id="skinf"><p class="mute small">The extra skins the scorer can add on any hole, separated by commas (up to 8). ${S.sync.url ? 'Every phone in the group gets this list on its next sync, and a' : 'A'} round in progress picks it up straight away. A different list for one round can still be set when starting it.</p>
+<label class="f" for="skl">Extra skins</label><input type="text" id="skl" value="${esc(now)}" autocomplete="off" style="margin-bottom:10px" placeholder="${esc(SKIN_TYPES_DEFAULT)}">
+<div class="row"><button class="btn pri">Save list</button><button class="btn" type="button" data-a="skindef">Back to the standard list</button></div></form>`;
+}
+function saveSkinTypes(list) {
+  if (!canEdit() || isScorer()) return toast(VIEW_ONLY);
+  const t = skinTypesClean(list); if (!t) return toast('Add at least one, e.g. Sandy');
+  const g = S.settings.group || {};
+  S.settings.group = { types: t, updated: Math.max(Date.now(), (g.updated || 0) + 1), pushed: g.pushed || 0 };
+  save('settings'); applySkinTypes(t);
+  toast(S.sync.url ? 'Saved. Every phone gets the new list on its next sync.' : 'Saved');
+  if (S.sync.url) syncNow(true);
+  go(location.hash.slice(1) || 'home');
 }
 function mergeRemote(j) {
   const remote = new Map((j.rounds || []).map(x => [String(x.id), x])), dead = new Set((Array.isArray(j.deleted) ? j.deleted : []).map(String));
@@ -117,11 +148,13 @@ function mergeRemote(j) {
   for (const x of j.players || []) {
     let rp; try { rp = JSON.parse(x.json); } catch (e) { continue; }
     if (!rp || typeof rp.key !== 'string') continue;
-    rp = { key: rp.key.slice(0, 40), name: strOf(rp.name).slice(0, 40), official: numOr(rp.official) == null ? '' : String(numOr(rp.official)), removed: !!rp.removed, into: strOf(rp.into).slice(0, 40), bio: strOf(rp.bio).replace(/\s+/g, ' ').trim().slice(0, BIO_MAX), updated: numOr(rp.updated, 0) };
+    rp = { key: rp.key.slice(0, 40), name: strOf(rp.name).slice(0, 40), official: numOr(rp.official) == null ? '' : String(numOr(rp.official)), removed: !!rp.removed, into: strOf(rp.into).slice(0, 40), bio: strOf(rp.bio).replace(/\s+/g, ' ').trim().slice(0, BIO_MAX), email: emailOk(strOf(rp.email).trim().toLowerCase()) ? strOf(rp.email).trim().toLowerCase() : '', updated: numOr(rp.updated, 0) };
     if (!rp.key || badId(rp.key)) continue;
     const lp = S.roster.find(p => p.key === rp.key);
-    if (!lp) S.roster.push({ key: rp.key, name: rp.name, official: rp.official || '', removed: !!rp.removed, into: rp.into || undefined, bio: rp.bio || undefined, updated: rp.updated, pushed: rp.updated });
-    else if ((rp.updated || 0) > (lp.updated || 0)) Object.assign(lp, { name: rp.name, official: rp.official || '', removed: !!rp.removed, into: rp.into || undefined, bio: rp.bio || undefined, updated: rp.updated, pushed: rp.updated });
+    if (!lp) S.roster.push({ key: rp.key, name: rp.name, official: rp.official || '', removed: !!rp.removed, into: rp.into || undefined, bio: rp.bio || undefined, email: rp.email || undefined, updated: rp.updated, pushed: rp.updated });
+    else if ((rp.updated || 0) > (lp.updated || 0)) Object.assign(lp, { name: rp.name, official: rp.official || '', removed: !!rp.removed, into: rp.into || undefined, bio: rp.bio || undefined, email: rp.email || undefined, updated: rp.updated, pushed: rp.updated });
+    // emails only reach phones that keep score: one just signed in gets them for players it already has
+    else if (rp.email && !lp.email && (rp.updated || 0) === (lp.updated || 0)) lp.email = rp.email;
   }
   sortRounds(); rosterSync();
 }
@@ -158,6 +191,7 @@ function adminPanel() {
   return `<section class="panel"><h3>Admin</h3><p class="mute">This phone is signed in as admin: it can keep score, edit and delete rounds, and change players, handicaps and courses. Everyone who joins with the invite link can only view.</p>
 <button class="btn" data-a="adminout">Sign out of admin on this phone</button>
 <details ${S.sync.recapKeys && !S.sync.recapKeys.claude ? 'open' : ''}><summary>Round roast keys</summary>${roastKeysForm()}</details>
+<details><summary>Extra skins on each hole</summary>${skinTypesForm()}</details>
 <details><summary>Scorer password (for a second phone)</summary><form id="admsc"><p class="mute small">Give this to whoever keeps score on another phone. It can keep score and edit rounds, but can't change passwords or keys, and you can take it away any time. Status: <b>${S.sync.scorerSet ? 'set' : 'not set'}</b>.</p>
 <label class="f" for="nsc">New scorer password</label><input type="password" id="nsc" autocomplete="new-password" style="margin-bottom:10px">
 <div class="row"><button class="btn pri">Save scorer password</button>${S.sync.scorerSet ? '<button class="btn danger" type="button" data-a="clearscorer">Remove it</button>' : ''}</div></form></details>
@@ -260,6 +294,7 @@ const syncActs = {
     if (!await ask(`Sign out of ${isScorer() ? 'scorer' : 'admin'} on this phone? It stays connected, view-only.`, 'Sign out')) return;
     S.sync.admin = ''; S.sync.role = 'viewer'; save('sync'); go('sync');
   },
+  async skindef() { if (await ask(`Use the standard list: ${SKIN_TYPES_DEFAULT}?`, 'Use it')) saveSkinTypes(SKIN_TYPES_DEFAULT); },
   async clearscorer() { if (await ask('Remove the scorer password? Any phone using it becomes view-only.', 'Remove')) adminChange({ newScorer: '' }, 'Scorer password removed'); },
 };
 document.addEventListener('submit', e => {
@@ -279,6 +314,7 @@ document.addEventListener('submit', e => {
     saveKeys(body, 'Keys saved. Your next round gets a roast.');
   }
   if (id === 'admf') { e.preventDefault(); adminSignIn(val('adp')); }
+  if (id === 'skinf') { e.preventDefault(); saveSkinTypes(val('skl')); }
   if (id === 'admpw') {
     e.preventDefault(); const a = val('np1').trim();
     if (a.length < 6) return toast('Use at least 6 characters');

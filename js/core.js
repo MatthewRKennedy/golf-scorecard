@@ -13,6 +13,14 @@ const store = {
 const badId = k => k === '__proto__' || k === 'constructor' || k === 'prototype';
 // Plain objects keyed by data (course ids, player names) have no prototype, so no name can collide with one.
 const dict = o => Object.assign(Object.create(null), o);
+const SKIN_TYPES_DEFAULT = 'Sandy, Par 3, Chip-in, Birdie, Other';
+// The extra skins on offer: "Greenie" became "Par 3", and "Birdie" joined the list.
+function skinTypesV3(list) {
+  let a = String(list || '').split(',').map(t => t.trim()).filter(Boolean);
+  a = a.map(t => /^greenies?$/i.test(t) ? 'Par 3' : t).filter((t, k, all) => all.findIndex(x => x.toLowerCase() === t.toLowerCase()) === k);
+  if (!a.some(t => /^birdies?$/i.test(t))) { const o = a.findIndex(t => /^(other|bonus)$/i.test(t)); a.splice(o < 0 ? a.length : o, 0, 'Birdie'); }
+  return a.slice(0, 8).join(', ');
+}
 const S = {
   courses: dict(store.get('courses', {})),
   players: store.get('players', [{ name: 'Me', hcp: '' }]),
@@ -24,7 +32,7 @@ const S = {
   sync: Object.assign({ url: '', key: '', admin: '', last: 0, sheet: '', err: '' }, store.get('sync', {})),
   outbox: store.get('outbox', []),          // round ids waiting to upload
   delbox: store.get('delbox', []),          // round ids waiting to be deleted remotely
-  skinPrefs: Object.assign({ on: true, net: true, carry: true, birdie: true, types: 'Sandy, Greenie, Chip-in, Other', value: '1' }, store.get('skinprefs', {})),
+  skinPrefs: Object.assign({ on: true, net: true, carry: true, birdie: true, types: SKIN_TYPES_DEFAULT, value: '1' }, store.get('skinprefs', {})),
   autoPick: false,
 };
 // Skins are always decided after strokes now, and a skin is worth $1 unless changed.
@@ -32,6 +40,18 @@ const S = {
 const canEdit = () => !(S.sync.url && S.sync.key) || !!S.sync.admin;
 const VIEW_ONLY = 'This phone is view-only. Sign in as admin under Shared history to make changes.';
 if (!S.skinPrefs.v2) { S.skinPrefs.net = true; if (String(S.skinPrefs.value).trim() === '') S.skinPrefs.value = '1'; S.skinPrefs.v2 = true; }
+if (!S.skinPrefs.v3) { S.skinPrefs.types = skinTypesV3(S.skinPrefs.types); S.skinPrefs.v3 = true; store.set('skinprefs', S.skinPrefs); }
+// The group's list of extra skins, set by the admin (Shared history → Admin, or Settings without a Sheet).
+// Every phone uses it for new rounds, and a round in progress picks it up straight away.
+const skinTypesClean = list => String(list || '').split(',').map(t => t.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30)).filter(Boolean)
+  .filter((t, k, all) => all.findIndex(x => x.toLowerCase() === t.toLowerCase()) === k).slice(0, 8).join(', ');
+function applySkinTypes(list) {
+  const t = skinTypesClean(list); if (!t) return false;
+  S.skinPrefs.types = t; if (S.setup && S.setup.skins) S.setup.skins.types = t;
+  const r = S.round, arr = t.split(',').map(x => x.trim());
+  if (r && r.skins && JSON.stringify(r.skins.types) !== JSON.stringify(arr)) { r.skins.types = arr; stamp(r); }
+  return save('skinPrefs', 'setup', 'round');
+}
 if (S.settings.putts) { S.settings.stats = true; delete S.settings.putts; }
 const save = (...keys) => keys.map(k => store.set(k === 'skinPrefs' ? 'skinprefs' : k, S[k])).every(Boolean);
 // A new version stamp for something that changed: never older than the copy it replaces, even if another
@@ -174,6 +194,10 @@ function normRound(r) {
   if (rec(r.pre)) out.pre = rec(r.pre);
   if (r.hr && typeof r.hr === 'object') { out.hr = {}; Object.entries(r.hr).forEach(([i, x]) => { const k = intOr(i); if (k != null && k >= 0 && k < n && rec(x)) out.hr[k] = rec(x); }); }
   if (r.hn) out.hn = strOf(r.hn).slice(0, 20);
+  if (r.wx && typeof r.wx === 'object') {
+    const w = r.wx, n = v => { const x = numOr(v); return x == null || Math.abs(x) > 400 ? null : Math.round(x * 100) / 100; };
+    out.wx = { at: numOr(w.at, 0), t: n(w.t), feels: n(w.feels), wind: n(w.wind), gust: n(w.gust), dir: n(w.dir), code: n(w.code), rain: n(w.rain) || 0 };
+  }
   return out;
 }
 // Only the fields the app uses are kept, so nothing else a phone uploads can ride along.
@@ -222,6 +246,7 @@ const courseHole = (r, i) => { const c = S.courses[r.courseId]; return c && c.ho
 
 /* ---------- players, stats and handicaps ---------- */
 const pkey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const emailOk = v => typeof v === 'string' && v.length <= 100 && /^[^\s@<>,;"']+@[^\s@<>,;"']+\.[a-z]{2,}$/i.test(v);
 const BIO_MAX = 300; // a player's "About" line for the roasts
 function rosterAdd(name) {
   const k = pkey(name); if (!k || badId(k)) return null;

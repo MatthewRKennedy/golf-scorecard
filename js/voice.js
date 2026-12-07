@@ -21,7 +21,7 @@ const SAY_STOP = new Set([...Object.keys(SAY_NUM), ...Object.keys(SAY_TERM), ...
   'good', 'great', 'nice', 'bad', 'back', 'front', 'left', 'right', 'short', 'long', 'water', 'bunker', 'trap', 'shot', 'drive', 'pitch', 'lost', 'ball', 'penalty', 'out', 'bounds', 'time', 'team', 'make', 'then', 'what', 'who', 'did', 'does', 'and', 'net', 'gross', 'stroke', 'strokes', 'up', 'down', 'tee', 'nine', 'net', 'over', 'under', 'got', 'get', 'put', 'yeah', 'yes', 'no', 'well', 'like', 'mate', 'man', 'guys', 'dude']);
 // joins two names: "Matt and Doug both 4"
 const SAY_JOIN = new Set(['and', 'both', 'n', 'all', 'each', 'plus']);
-const SAY_TYPE_ALIAS = { chipin: ['chippedin', 'chipitin', 'chipins', 'chipin'], sandy: ['sandie', 'sandi', 'sandys', 'sandsave', 'sandee'], greenie: ['greeny', 'greeney', 'greenee', 'greenies'], polie: ['poley', 'poly'], barkie: ['barky', 'barkey'] };
+const SAY_TYPE_ALIAS = { chipin: ['chippedin', 'chipitin', 'chipins', 'chipin'], sandy: ['sandie', 'sandi', 'sandys', 'sandsave', 'sandee'], greenie: ['greeny', 'greeney', 'greenee', 'greenies'], par3: ['parthree', 'par3s'], polie: ['poley', 'poly'], barkie: ['barky', 'barkey'] };
 
 function sayWords(text) {
   return String(text || '').toLowerCase().replace(/[’']s\b/g, '').replace(/[’']/g, '').replace(/(\d+)(st|nd|rd|th|s)\b/g, '$1')
@@ -72,6 +72,8 @@ function sayNameAt(toks, k, players, avoid) {
 }
 
 // What was said about one player (or "everyone else"): { s: {abs}|{off}, p, fw, gir, sk, types: [{t, n}], ctp }
+// a skin type's name as one word, digits kept: "Par 3" = "par3", "Chip-in" = "chipin"
+const sayTypeKey = tn => sayWords(tn).map(w => { const n = SAY_NUM[w]; return n != null && !SAY_SOFT.has(w) ? String(n) : w; }).join('');
 function sayItems(t, types) {
   const o = {}, used = t.map(() => false);
   const num = (k, soft = true) => k >= 0 && k < t.length && !used[k] ? sayNum(t[k], soft) : null;
@@ -88,23 +90,28 @@ function sayItems(t, types) {
     if (n >= 20 && n < 160) { o.split = Math.floor(n / 10); n %= 10; }
     o.p = n;
   }
-  // bonus skins by name: "a sandy", "greenie", "chip in", "two sandies"
+  // bonus skins by name: "a sandy", "chip in", "two sandies", "a par three skin". A type named like a score
+  // ("Par 3", "Birdie") needs "skin" after it, so "Matt par" stays a score.
+  const dig = w => { const n = sayNum(w, true); return n != null && !/^(to|too|for|fore|won|ate|once|twice)$/.test(w) ? String(n) : w; };
   (types || []).forEach(tn => {
-    const key = tn.toLowerCase().replace(/[^a-z]/g, ''); if (!key || key === 'other' || key === 'bonus') return;
-    const al = [key, ...(SAY_TYPE_ALIAS[key] || [])];
+    const key = sayTypeKey(tn); if (!key || key === 'other' || key === 'bonus') return;
+    const al = [key, ...(SAY_TYPE_ALIAS[key] || [])], scoreish = SAY_TERM[sayWords(tn)[0]] != null;
     for (let k = 0; k < t.length; k++) for (let len = 3; len >= 1; len--) {
       if (k + len > t.length || t.slice(k, k + len).some((_, j) => used[k + j])) continue;
-      const j = t.slice(k, k + len).join(''), forms = [j, j.replace(/ies$/, 'y'), j.replace(/s$/, '')];
-      if (!forms.some(f => al.includes(f) || (len === 1 && key.length >= 5 && sayLev(f, key) <= 1))) continue;
-      const n = /s$/.test(j) ? num(k - 1) : null; // "two sandies"
+      const j = t.slice(k, k + len).map(dig).join(''), forms = [j, j.replace(/ies$/, 'y'), j.replace(/s$/, '')];
+      if (!forms.some(f => al.includes(f) || (len === 1 && !scoreish && key.length >= 5 && sayLev(f, key) <= 1))) continue;
+      const skinAfter = t[k + len] === 'skin' || t[k + len] === 'skins';
+      if (scoreish && !skinAfter) continue;
+      const n = /s$/.test(j) && !scoreish ? num(k - 1) : scoreish && t[k + len] === 'skins' ? num(k - 1) : null; // "two sandies", "two birdie skins"
       take(k, k + len - 1); if (n != null) take(k - 1);
-      if (t[k + len] === 'skin' || t[k + len] === 'skins') take(k + len);
+      if (skinAfter) take(k + len);
       (o.types = o.types || []).push({ t: tn, n: n || 1 }); k += len - 1; break;
     }
   });
   for (let k = 0; k < t.length; k++) {
     const w = t[k]; if (used[k]) continue;
-    if (w === 'skin' || w === 'skins') { // "two skins", "a skin", "no skins"
+    if ((w === 'skin' || w === 'skins') && SAY_TERM[t[k - 1]] != null && !num(k - 2)) take(k); // "birdie skin": the score's own skin, nothing extra
+    else if (w === 'skin' || w === 'skins') { // "two skins", "a skin", "no skins"
       let n = num(k - 1), at = k - 1;
       if (n == null && ['a', 'an', 'another', 'extra'].includes(t[k - 1])) { n = 1; if (['won', 'got', 'gets'].includes(t[k - 2])) take(k - 2); }
       if (n == null && t[k - 1] === 'no') n = 0;
@@ -139,8 +146,9 @@ function sayItems(t, types) {
 // Words → what to change on hole i. Nothing is changed here.
 function parseSay(text, r, i) {
   const toks = sayWords(text), h = r.holes[i], np = r.players.length, notes = [], segs = [];
-  const types = (r.skins && r.skins.types) || [], avoid = new Set();
-  types.forEach(tn => { const key = tn.toLowerCase().replace(/[^a-z]/g, ''); [key, ...(SAY_TYPE_ALIAS[key] || [])].forEach(x => avoid.add(x)); sayNameWords(tn).forEach(x => avoid.add(x)); });
+  // with the automatic birdie bonus on, a "Birdie" extra would pay twice: "birdie" is then only ever a score
+  const types = ((r.skins && r.skins.types) || []).filter(tn => !(r.skins.birdie && sayTypeKey(tn) === 'birdie')), avoid = new Set();
+  types.forEach(tn => { const key = sayTypeKey(tn); [key, ...(SAY_TYPE_ALIAS[key] || [])].forEach(x => avoid.add(x)); sayNameWords(tn).forEach(x => avoid.add(x)); });
   ['sandy', 'sandie', 'sandies', 'greenie', 'greenies', 'birdie'].forEach(x => avoid.add(x));
   let cur = np === 1 ? { who: [0], toks: [] } : { who: null, toks: [] }; segs.push(cur);
   const joining = () => Array.isArray(cur.who) && cur !== segs[0] && cur.toks.every(x => SAY_JOIN.has(x));

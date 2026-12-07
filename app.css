@@ -60,7 +60,7 @@ a{color:inherit}
 .item .r{font:600 18px var(--num);white-space:nowrap}
 
 .search{display:flex;gap:8px;margin:0 0 16px}
-input[type=text],input[type=password],input[type=search],input[type=number],select,textarea{width:100%;min-height:48px;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+input[type=text],input[type=email],input[type=password],input[type=search],input[type=number],select,textarea{width:100%;min-height:48px;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
 textarea{resize:vertical;line-height:1.4;display:block}
 .search input{flex:1}
 label.f{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
@@ -274,6 +274,7 @@ button.hrbar .xtag{margin-left:auto}
 button.hrbar[aria-pressed="true"]{background:var(--turf);border-color:var(--turf);color:#fff}
 button.hrbar[aria-pressed="true"] .xtag{color:#fff}
 .hrbar.wait{color:var(--mute);font-weight:500}
+.wxbar{margin:-2px 2px 10px;line-height:1.35}
 
 /* undo, side bets, settle-up, season */
 .hbtns{display:flex;flex-direction:column;gap:6px;align-self:center}

@@ -83,6 +83,9 @@ ${canEdit() ? `<form id="biof" class="panel" data-k="${esc(key)}"><label class="
 <textarea id="biot" rows="3" maxlength="${BIO_MAX}" placeholder="e.g. 62 years old, retired dentist, three grandkids, slices everything, never buys a round">${esc(p.bio || '')}</textarea>
 <p class="mute small" style="margin:6px 0 10px">Age, job, family, habits, running jokes: the roasts use whatever you write here. Everyone in your group can see it. Up to ${BIO_MAX} characters.</p><button class="btn dark">Save</button></form>`
  : p.bio ? `<section class="panel"><h3>About ${esc(p.name)}</h3><p style="margin:0">${esc(p.bio)}</p></section>` : ''}
+${canEdit() ? `<form id="emf" class="panel" novalidate data-k="${esc(key)}"><label class="f" for="emt"><b>${esc(p.name)}'s email</b> (for the round summary)</label>
+<input type="email" id="emt" maxlength="100" autocomplete="off" inputmode="email" placeholder="name@example.com" value="${esc(p.email || '')}" style="margin-bottom:6px">
+<p class="mute small" style="margin:0 0 10px">After a round, <b>📧 Email the round</b> sends everyone who played a summary, their skins and a funny write-up. Only phones that keep score can see emails.</p><button class="btn dark">Save email</button></form>` : ''}
 <p><a class="btn" href="#trends" data-a="trendfor" data-k="${esc(key)}">See ${esc(p.name)}'s trends</a></p>
 ${canEdit() ? `<details class="panel"><summary>Rename or merge</summary><form id="renf" data-k="${esc(key)}"><label class="f" for="rn">New name. Use another player's name to merge the two (for example "Dave" and "Dave S").</label><div class="search" style="margin:0"><input type="text" id="rn" list="rlist" value="${esc(p.name)}" autocomplete="off"><button class="btn dark">Save</button></div></form>${rosterList()}</details>` : ''}
 ${Object.keys(byCourse).length ? `<h2>By course</h2><div class="scroll" tabindex="0" aria-label="Table, scrolls sideways"><table class="grid"><thead><tr><th>Course</th><th>Rounds</th><th>Avg 18</th><th>Best</th><th>± par / 18</th></tr></thead><tbody>
@@ -212,9 +215,9 @@ async function renamePlayer(oldKey, name) {
   S.rounds.forEach(r => { let hit = false; r.players.forEach(p => { if (pkey(p.name) === oldKey) { p.name = into ? into.name : name; hit = true; } }); if (hit) { stamp(r); if (!S.outbox.includes(r.id)) S.outbox.push(r.id); } });
   if (S.round) S.round.players.forEach(p => { if (pkey(p.name) === oldKey) p.name = into ? into.name : name; });
   // the old name points at the new one, so a round still carrying it (from a phone that hasn't synced) follows
-  if (into) { if (!into.official && old.official) into.official = old.official; if (!into.bio && old.bio) into.bio = old.bio; stamp(into); Object.assign(old, { removed: true, into: into.key }); stamp(old); }
+  if (into) { if (!into.official && old.official) into.official = old.official; if (!into.bio && old.bio) into.bio = old.bio; if (!into.email && old.email) into.email = old.email; stamp(into); Object.assign(old, { removed: true, into: into.key }); stamp(old); }
   else if (nk === oldKey) { old.name = name; stamp(old); }
-  else { Object.assign(old, { removed: true, into: nk }); stamp(old); S.roster.push(Object.assign({ key: nk, name, official: old.official || '', updated: Date.now() }, old.bio ? { bio: old.bio } : {})); }
+  else { Object.assign(old, { removed: true, into: nk }); stamp(old); S.roster.push(Object.assign({ key: nk, name, official: old.official || '', updated: Date.now() }, old.bio ? { bio: old.bio } : {}, old.email ? { email: old.email } : {})); }
   S.players.forEach(p => { if (pkey(p.name) === oldKey) p.name = into ? into.name : name; });
   save('rounds', 'roster', 'outbox', 'round', 'players'); syncNow(true);
   toast(into ? 'Players merged' : 'Player renamed'); go('player-' + encodeURIComponent(into ? into.key : nk));
@@ -231,7 +234,7 @@ document.addEventListener('change', e => {
   trendsView();
 });
 document.addEventListener('submit', e => {
-  if (['addpf', 'renf', 'offf', 'biof'].includes(e.target.id) && !canEdit()) { e.preventDefault(); return toast(VIEW_ONLY); }
+  if (['addpf', 'renf', 'offf', 'biof', 'emf'].includes(e.target.id) && !canEdit()) { e.preventDefault(); return toast(VIEW_ONLY); }
   if (e.target.id === 'addpf') { e.preventDefault(); const n = document.getElementById('newp').value.trim(); if (n) { rosterAdd(n); playersView(); } }
   if (e.target.id === 'renf') { e.preventDefault(); renamePlayer(e.target.dataset.k, document.getElementById('rn').value); }
   if (e.target.id === 'biof') {
@@ -240,6 +243,14 @@ document.addEventListener('submit', e => {
     if (v === (p.bio || '')) return toast('Nothing changed');
     if (v) p.bio = v; else delete p.bio;
     stamp(p); save('roster'); toast(v ? 'Saved. The roasts will use it.' : 'Bio removed'); syncNow(true); playerView(p.key);
+  }
+  if (e.target.id === 'emf') {
+    e.preventDefault(); const p = S.roster.find(x => x.key === e.target.dataset.k); if (!p) return;
+    const v = document.getElementById('emt').value.trim().toLowerCase();
+    if (v && !emailOk(v)) return toast('That doesn\'t look like an email address');
+    if (v === (p.email || '')) return toast('Nothing changed');
+    p.email = v; // '' (not missing) tells the sheet it was removed on purpose
+    stamp(p); save('roster'); toast(v ? 'Email saved' : 'Email removed'); syncNow(true); playerView(p.key);
   }
   if (e.target.id === 'offf') {
     e.preventDefault(); const p = S.roster.find(x => x.key === e.target.dataset.k), v = document.getElementById('offi').value.trim();

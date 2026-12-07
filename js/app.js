@@ -152,6 +152,7 @@ const views = {
 <label class="f">Distances</label><div class="seg" style="margin-bottom:12px"><button data-a="units" data-v="yd" aria-pressed="${S.settings.units === 'yd'}">Yards</button><button data-a="units" data-v="m" aria-pressed="${S.settings.units === 'm'}">Metres</button></div>
 ${canEdit() ? `<label class="f">Roast recap after each round (explicit)</label><div class="seg" style="margin-bottom:12px"><button data-a="roast" data-v="1" aria-pressed="${roastOn()}">On</button><button data-a="roast" data-v="0" aria-pressed="${!roastOn()}">Off</button></div>` : ''}
 ${canEdit() ? `<label class="f">10-second roast of each hole</label><div class="seg" style="margin-bottom:12px">${[['ai', 'AI voice'], ['phone', 'Phone voice'], ['off', 'Off']].map(([v, l]) => `<button data-a="hroast" data-v="${v}" aria-pressed="${holeMode() === v}">${l}</button>`).join('')}</div>` : ''}
+${canEdit() && !S.sync.url ? `<details style="margin-bottom:12px"><summary>Extra skins on each hole</summary>${skinTypesForm()}</details>` : ''}
 <label class="f">Sunlight mode: bigger, high-contrast text</label><div class="seg" style="margin-bottom:12px"><button data-a="sun" data-v="1" aria-pressed="${!!S.settings.sun}">On</button><button data-a="sun" data-v="0" aria-pressed="${!S.settings.sun}">Off</button></div>
 <label class="f">Keep the screen on during a round</label><div class="seg"><button data-a="awake" data-v="1" aria-pressed="${S.settings.awake !== false}">On</button><button data-a="awake" data-v="0" aria-pressed="${S.settings.awake === false}">Off</button></div></section>
 ${installEvt ? '<button class="btn dark big" data-a="install" style="margin-bottom:12px">Install app on this phone</button>' : ''}
@@ -215,13 +216,14 @@ ${r.stats ? statRow(r, pi, i, pv) : ''}${skr}</div>`;
     }).join('');
     app.innerHTML = `<div class="holev" id="hv">
 <h1 class="sr">Hole ${h.n}, par ${h.par}</h1><div class="hh"><div class="num" aria-hidden="true"><small>HOLE</small>${h.n}</div><div class="facts"><span><small>Par</small>${h.par}</span>${h.len ? `<span><small>${unit() === 'm' ? 'Metres' : 'Yards'}</small>${conv(h.len)}</span>` : ''}<span><small>Hcp</small>${h.hcp ?? '–'}</span></div><div class="hbtns"><button class="icon mic" data-a="say" aria-label="Say the scores for hole ${h.n}">🎤 Say it</button>${canUndo(r) ? '<button class="icon" data-a="undo" aria-label="Undo the last change">↶ Undo</button>' : ''}<button class="icon" data-a="edit">Edit pars</button></div></div>
-<div id="gpsbar"></div><div id="hrbar">${holeBar(r)}</div>${sayBar(r, i)}
+<div id="gpsbar"></div><div id="hrbar">${holeBar(r)}</div>${sayBar(r, i)}${wxBar(r, i)}
 ${hasMap ? `<div class="map ${r.players.length > 2 ? 'compact' : ''}" id="map">${holeSVG(ch, lastFix)}<div class="dist" id="dist"><small>Waiting for GPS…</small></div></div>` : `<div class="nomap mute">No map of this hole yet, so no GPS yardage. Scoring works as normal.</div>`}
 ${SK ? `<div class="skbar">${skinStatus(r, SK, i)}</div>` : ''}
 ${rows}${ctpRow(r, i)}
 <div class="strip" aria-label="Jump to hole">${r.holes.map((x, k) => { const w = SK && SK.hole[k].st === 'won' ? r.players[SK.hole[k].p] : null; return `<button data-a="jump" data-i="${k}" class="${r.s.every(s => s[k] != null) ? 'done' : ''} ${k === i ? 'cur' : ''} ${w ? 'skwin s' + colorSlot(pkey(w.name)) : ''}" aria-label="Hole ${x.n}${w ? ', skin to ' + esc(w.name) : ''}">${x.n}</button>`; }).join('')}</div>
 <nav class="holenav"><button class="btn" data-a="prev" ${i === 0 ? 'disabled' : ''}>‹ ${i ? 'Hole ' + r.holes[i - 1].n : 'Prev'}</button><button class="btn" data-a="card">Card</button><button class="btn ${r.s.every(s => s[i] != null) ? 'pri' : 'dark'}" data-a="next">${last ? 'Finish' : 'Hole ' + r.holes[i + 1].n + ' ›'}</button></nav></div>`;
     stopWatch(); keepAwake(true);
+    wxStart(r); // an hour old or missing: fetch it again (quietly, at most every 10 minutes)
     if (courseHasMap(r)) {
       if (hasMap && lastFix) showDist(ch, lastFix);
       startWatch((fix, err) => { if (hasMap) showDist(ch, fix, err); if (fix && S.round === r) gpsHole(r, fix); });
@@ -260,8 +262,8 @@ ${rows}${ctpRow(r, i)}
 ${hasNet(p) && x.thru ? `<div class="kv"><span>Net${hasStrokes(p) ? ' (' + esc(p.strokes) + ' strokes)' : ''}</span><b>${x.net} (${toPar(x.netToPar)})</b></div><div class="kv"><span>Stableford</span><b>${x.pts} pts</b></div>` : ''}
 ${r.stats ? (st => `<div class="kv"><span>Putts</span><b>${st.pHoles ? st.putts : '–'}</b></div><div class="kv"><span>Fairways</span><b>${st.firN ? st.fir + '/' + st.firN : '–'}</b></div><div class="kv"><span>Greens</span><b>${st.girN ? st.gir + '/' + st.girN : '–'}</b></div>`)(statTotals(r, pi)) : ''}${(d => d != null ? `<div class="kv"><span>Differential</span><b>${d.toFixed(1)}</b></div>` : '')(differential(r, pi))}</div>`;
     }).join('');
-    app.innerHTML = `<div class="wrap"><p class="mute small">${esc(fmtDate(r.date))}${r.tee && r.tee !== 'default' ? ' · ' + esc(teeName(r.tee)) + ' tees' : ''}</p><h1>${esc(r.courseName)}</h1>
-${past ? recapPanel(r) : ''}<div class="sum">${sums}</div>${settleCard(r)}<div class="scroll">${t}</div>
+    app.innerHTML = `<div class="wrap"><p class="mute small">${esc(fmtDate(r.date))}${r.tee && r.tee !== 'default' ? ' · ' + esc(teeName(r.tee)) + ' tees' : ''}${r.wx ? ' · ' + esc(wxText(r.wx)) : ''}</p><h1>${esc(r.courseName)}</h1>
+${past ? `${canEdit() ? `<button class="btn dark big" id="mailb" data-a="mail" data-id="${esc(r.id)}" style="margin-bottom:10px"${MAIL.busy ? ' disabled' : ''}>${MAIL.busy ? '<span class="spin"></span>Sending…' : '📧 Email the round'}</button>` : ''}` + recapPanel(r) : ''}<div class="sum">${sums}</div>${settleCard(r)}<div class="scroll">${t}</div>
 <p class="mute small legendline">${skinsOn(r) ? 'Shaded score = won the skin on that hole (in that player\'s colour); → = tied, skin carried. ' : ''}${r.players.some(hasNet) ? '• = handicap stroke on that hole. ' : ''}Circle = birdie or better, square = bogey or worse.</p>${skinsOn(r) ? skinsCard(r, past) : ''}${sideOn(r) ? sideCard(r, past) : ''}
 ${past ? `<div class="row"><button class="btn dark" data-a="share" data-id="${esc(r.id)}">Share scores</button>${canEdit() ? `<button class="btn" data-a="reopen" data-id="${esc(r.id)}">Edit scores</button><button class="btn danger" data-a="delround" data-id="${esc(r.id)}">Delete round</button>` : ''}</div>`
       : `<div class="row"><button class="btn" data-a="resume">Back to hole ${r.holes[r.cur].n}</button><button class="btn" data-a="strokes">Strokes &amp; bets</button><button class="btn dark" data-a="share">Share scores</button></div><div style="height:10px"></div><button class="btn pri big" data-a="finish">Finish &amp; save round</button>`}</div>`;
@@ -619,7 +621,8 @@ const acts = {
     S.players = players.map(p => ({ name: p.name, hcp: p.hcp })); S.skinPrefs = su.skins; S.settings.stats = !!su.stats; save('skinPrefs', 'settings');
     players.forEach(p => rosterAdd(p.name)); GPS.offer = -1; GPS.dismissed = -1; c.used = Date.now(); S.setup = null;
     save('round', 'players', 'courses', 'setup'); redirect('hole'); // Back from the first hole goes home, not to a finished setup
-    preLeft(S.round);
+    // the weather first (a few seconds at most), so the pre-round roast can use it
+    const r0 = S.round; wxStart(r0, true).finally(() => { if (S.round && S.round.id === r0.id) preLeft(S.round); });
   },
   say: () => sayOpen(),
   look: b => { const cid = editCid(); if (cid) lookupCard(cid, true); },
@@ -642,6 +645,7 @@ const acts = {
   async addsk(b) {
     const r = S.round, pi = +b.dataset.p, i = r.cur, t = await choose(`Extra skin for ${r.players[pi].name} on hole ${r.holes[i].n}`, r.skins.types);
     if (!t || S.round !== r) return;
+    if (r.skins.birdie && /^birdies?$/i.test(t.trim())) return toast('Birdies already win a skin automatically in this round (birdie bonus is on), so there\'s nothing to add. Just enter the score.');
     undoPush(r, { key: 'bx', pi, i, prev: r.bx[pi][i].slice() }); r.bx[pi][i].push(t); stamp(r); save('round');
     const y = window.scrollY; views.hole(); window.scrollTo(0, y); toast(`${t} skin for ${r.players[pi].name}`);
   },
@@ -681,7 +685,7 @@ async function shareTextOnly(text) {
 }
 
 // actions that change the group's data; refused on a view-only phone
-const EDIT_ACTS = new Set(['start', 'recent', 'manual', 'scan', 'near', 'res', 'reopen', 'delround', 'begin', 'ragain', 'roast', 'hroast', 'say', 'look']);
+const EDIT_ACTS = new Set(['start', 'recent', 'manual', 'scan', 'near', 'res', 'reopen', 'delround', 'begin', 'ragain', 'roast', 'hroast', 'say', 'look', 'mail']);
 app.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
   const f = acts[b.dataset.a]; if (!f) return;

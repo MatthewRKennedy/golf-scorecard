@@ -151,6 +151,17 @@ const kindOf = (url, q) => /nominatim/.test(url) ? (/viewbox/.test(url) ? 'nomin
       for (const [h, l] of Object.entries(health)) info(`server ${h}: ${l.join(' · ')}`);
       await t.ctx.close(); }
 
+    // ---------- the weather service (Open-Meteo), asked exactly as the app asks ----------
+    { const t = await mk(PLACES.philly, BASE);
+      const w = await t.pg.evaluate(async () => { const at = Date.now(); const x = await wxGet(38.8677, -77.0252); return { x, ms: Date.now() - at, text: x ? wxText(x) : '' }; });
+      const raw = await (await t.pg.request.get('https://api.open-meteo.com/v1/forecast?latitude=38.868&longitude=-77.025&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto')
+        .then(r => r.text().then(body => ({ status: r.status(), body })), e => ({ status: 0, body: String(e.message) })));
+      if (w.x) { ok('weather: real answer read (East Potomac)', w.x.t != null && w.x.wind != null, JSON.stringify(w.x)); info(`weather now at East Potomac: ${w.text} (${w.ms} ms)`); }
+      // its free daily limit counts per address, and cloud sandboxes share one: a phone has its own
+      else { console.log(`WARN weather: no answer (${raw.status} ${raw.body.slice(0, 120)})`); results.push('WARN weather: no answer'); }
+      if (RECORD && raw.status === 200 && /"current"/.test(raw.body)) fs.writeFileSync(path.join(__dirname, 'fixtures', 'openmeteo-current-dc.json'), JSON.stringify({ recorded: new Date().toISOString().slice(0, 10), url: 'https://api.open-meteo.com/v1/forecast (current conditions, °F and mph)', status: 200, contentType: 'application/json; charset=utf-8', body: raw.body }, null, 1));
+      await t.ctx.close(); }
+
     // ---------- record the real answers for the offline replay test ----------
     if (RECORD) {
       const dir = path.join(__dirname, 'fixtures'); fs.mkdirSync(dir, { recursive: true });
