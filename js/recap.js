@@ -226,19 +226,21 @@ async function cachedBlob(key) {
   return null;
 }
 const takeKey = (id, at) => id + '@' + (at || 0);
-async function audioBlob(r) {
-  if (!r.recap) return null;
-  const key = takeKey(r.id, r.recap.at), hit = await cachedBlob(key);
+// A roast's recording: from this phone if it's been played here before, otherwise from the group's sheet (id is the
+// sheet's row: the round id, "<round id>~h3", "<round id>~pre" or "season~2026"). Null means the phone reads it out.
+async function sheetClip(id, key, rec) {
+  const hit = await cachedBlob(key);
   if (hit) return hit;
-  if (!r.recap.audio || !S.sync.url) return null;
+  if (!rec || !rec.audio || !S.sync.url) return null;
   try {
-    const j = await sheetApi(S.sync.url, S.sync.key, { action: 'recapaudio', admin: S.sync.admin || undefined, id: r.id }, 60000);
+    const j = await sheetApi(S.sync.url, S.sync.key, { action: 'recapaudio', admin: S.sync.admin || undefined, id }, 60000);
     // the sheet keeps only the latest take: if it's a different one, sync first so the words match
-    if (!j.audio || (j.text && j.text !== r.recap.text)) return null;
+    if (!j.audio || (j.text && j.text !== rec.text)) return null;
     return await cacheAudio(key, j.audio);
   } catch (e) { return null; }
 }
-const refreshKey = key => String(key).startsWith('season~') ? seasonRefresh() : String(key).includes('~') ? holeBarRefresh() : recapRefresh(key);
+const audioBlob = r => r.recap ? sheetClip(r.id, takeKey(r.id, r.recap.at), r.recap) : Promise.resolve(null);
+const refreshKey = key => { const k = String(key); if (k.startsWith('season~')) return seasonRefresh(); if (k.includes('~')) { holeBarRefresh(); return clipsRefresh(k.split('~')[0]); } recapRefresh(k); };
 function stopRecap() {
   RC.tok = null; // anything still loading for the last tap is dropped when it arrives
   if (RC.audio) { RC.audio.pause(); RC.audio = null; }
@@ -376,6 +378,21 @@ function recapPanel(r) {
   } else if (canEdit()) h += `<p class="mute">A filthy 30-second recap of the round, read by a random narrator.</p><button class="btn pri big" data-a="ragain" data-id="${esc(r.id)}">Make the roast</button>`;
   else h += '<p class="mute">No roast for this round yet. Only the admin can make one.</p>';
   return h + '</section>';
+}
+// A saved round's pre-round and hole roasts, one button each (folded away under the round roast)
+function clipsPanel(r) {
+  const hs = Object.keys(r.hr || {}).map(Number).filter(i => r.holes[i] && r.hr[i]).sort((a, b) => a - b);
+  if (!r.pre && !hs.length) return '';
+  const btn = (k, key, lab) => `<button class="btn clipb" data-a="cplay" data-id="${esc(r.id)}" data-k="${k}" aria-pressed="${RC.playing === key}">${RC.loading === key ? '<span class="spin"></span>' : RC.playing === key ? '■ ' : '▶ '}${lab}</button>`;
+  const open = RC.playing && String(RC.playing).startsWith(r.id + '~');
+  return `<details class="panel clips" id="clips"${open || CLIPS.open === r.id ? ' open' : ''}><summary><b>Hole-by-hole roasts</b> <span class="mute small">(${[r.pre ? 'pre-round' : '', hs.length ? hs.length + ' hole' + (hs.length > 1 ? 's' : '') : ''].filter(Boolean).join(' + ')})</span><span class="xtag">Explicit</span></summary>
+<div class="clipg">${r.pre ? btn('pre', preKey(r), 'Pre-round') : ''}${hs.map(i => btn(i, holeKey(r, i), 'Hole ' + esc(r.holes[i].n))).join('')}</div></details>`;
+}
+const CLIPS = { open: null };
+document.addEventListener('toggle', e => { if (e.target && e.target.id === 'clips') CLIPS.open = e.target.open ? (location.hash.slice(6) && decodeURIComponent(location.hash.slice(6))) : null; }, true);
+function clipsRefresh(id) {
+  const el = document.getElementById('clips'), r = S.rounds.find(x => x.id === id);
+  if (el && r && (location.hash === '#card-' + encodeURIComponent(id) || location.hash === '#card-' + id)) el.outerHTML = clipsPanel(r);
 }
 function recapRefresh(id) {
   if (location.hash !== '#card-' + encodeURIComponent(id) && location.hash !== '#card-' + id) return;
@@ -564,8 +581,14 @@ function mailApp(to, c) {
 
 const recapActs = {
   mail: b => mailRound(S.rounds.find(x => x.id === b.dataset.id)),
-  pplay: () => { const r = S.round; if (r && r.pre) playClip(preKey(r), r.pre, () => cachedBlob(preKey(r))); },
-  hplay: b => { const r = S.round, i = +b.dataset.i, rec = r && r.hr && r.hr[i]; if (rec) playClip(holeKey(r, i), rec, () => cachedBlob(holeKey(r, i))); },
+  pplay: () => { const r = S.round; if (r && r.pre) playClip(preKey(r), r.pre, () => sheetClip(preKey(r), preKey(r), r.pre)); },
+  hplay: b => { const r = S.round, i = +b.dataset.i, rec = r && r.hr && r.hr[i]; if (rec) playClip(holeKey(r, i), rec, () => sheetClip(holeKey(r, i), holeKey(r, i), rec)); },
+  // a saved round's pre-round and hole roasts, on any phone in the group
+  cplay: b => {
+    const r = S.rounds.find(x => x.id === b.dataset.id), k = b.dataset.k; if (!r) return;
+    const rec = k === 'pre' ? r.pre : r.hr && r.hr[+k], key = k === 'pre' ? preKey(r) : holeKey(r, +k);
+    if (rec) playClip(key, rec, () => sheetClip(key, key, rec));
+  },
   rplay: b => { const r = S.rounds.find(x => x.id === b.dataset.id); if (r && r.recap) playRecap(r); },
   rshare: b => { const r = S.rounds.find(x => x.id === b.dataset.id); if (r && r.recap) shareRecap(r); },
   async ragain(b) {

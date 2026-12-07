@@ -355,3 +355,6 @@ html.sun .look.warnp{background:#fff;border-color:#000}
 .hv-tapinfo{background:#fff6d6;border:1px solid #f0d77a;border-radius:12px;padding:8px 12px;color:#1b2a1f}.hv-tip{margin:0 0 10px}
 .hv-body button.linkish{background:none;border:0;padding:4px 2px;min-height:32px;font:inherit;font-weight:700;color:var(--ink);text-decoration:underline}
 .hv-from .mute{font-weight:400}
+/* a saved round's hole-by-hole roasts */
+.clips summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap;cursor:pointer;min-height:44px}.clips .xtag{margin-left:auto}
+.clipg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.clipg .clipb{min-height:46px;padding:6px 4px;font-size:14px;white-space:nowrap}

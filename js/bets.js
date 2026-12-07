@@ -203,6 +203,7 @@ function localSeason(f, narr) {
 const seasonKey = () => 'season~' + (SEA.year || 'all') + (SEA.month ? '-' + SEA.month : '');
 async function makeSeasonRoast() {
   const key = seasonKey(), rs = seasonRounds(), tb = seasonTable(rs); if (!rs.length || RC.busy[key]) return;
+  if (!canEdit()) return toast(VIEW_ONLY);
   const narr = pickNarrator(), f = seasonFacts(rs, tb), at = Date.now();
   RC.busy[key] = narr; seasonRefresh();
   let rec = null;
@@ -222,9 +223,23 @@ function seasonRoastPanel() {
   if (busy) h += `<p><span class="spin"></span>The ${esc(narrName(busy).toLowerCase())} is going through the whole sorry season…</p>`;
   else if (rec) h += `<p class="mute small">Narrated by the ${esc(narrName(rec.narrator).toLowerCase())}${rec.ai ? '' : ' · built-in joke book'}</p>
 <div class="row"><button class="btn pri big" data-a="splay" aria-pressed="${RC.playing === key}">${RC.loading === key ? '<span class="spin"></span>Loading…' : RC.playing === key ? '■ Stop' : '▶ Listen'}</button></div>
-<div class="row"><button class="btn ghost" data-a="sroast">Another take</button></div><details><summary>Read it</summary><p class="rtext">${esc(rec.text.replace(/\[[^\]]{1,30}\]\s*/g, ''))}</p></details>`;
+${canEdit() ? '<div class="row"><button class="btn ghost" data-a="sroast">Another take</button></div>' : ''}<details><summary>Read it</summary><p class="rtext">${esc(rec.text.replace(/\[[^\]]{1,30}\]\s*/g, ''))}</p></details>`;
+  else if (!canEdit()) h += `<p class="mute">No roast of this ${SEA.year === 'all' ? 'history' : SEA.month ? 'month' : 'season'} yet. Only the admin can make one; it shows up here when they do.</p>`;
   else h += `<p class="mute">A 45-second roast of the whole ${SEA.year === 'all' ? 'history' : SEA.month ? 'month' : 'season'}: the money, the meltdowns, the worst holes.</p><button class="btn pri big" data-a="sroast">Roast the ${SEA.year === 'all' ? 'lot of them' : SEA.month ? 'month' : 'season'}</button>`;
   return h + '</section>';
+}
+// The group's season roasts from the sheet: a different (newer) take replaces this phone's
+function seasonsFromSheet(list) {
+  if (!Array.isArray(list)) return;
+  let changed = false;
+  for (const x of list) {
+    if (!x || !/^season~[\w-]{1,20}$/.test(x.id) || typeof x.text !== 'string' || !x.text.trim()) continue;
+    const cur = S.seasonRoasts[x.id], at = Number(x.at) || 0;
+    if (cur && (cur.text === x.text || (cur.at || 0) > at)) continue;
+    S.seasonRoasts[x.id] = { text: x.text.slice(0, 3000), narrator: String(x.narrator || '').slice(0, 20), ai: true, audio: !!x.audio, at };
+    changed = true;
+  }
+  if (changed) { save('seasonRoasts'); seasonRefresh(); }
 }
 function seasonRefresh() { const el = document.getElementById('sroast'); if (el && location.hash.startsWith('#season')) el.outerHTML = seasonRoastPanel(); }
 function seasonView() {
@@ -279,7 +294,7 @@ const betActs = {
     r.side.presses = r.side.presses || []; r.side.presses.push({ seg: s.id, from: i }); r.updated = Date.now(); save('round'); views.card(); toast('Pressed');
   },
   sroast: () => { if (S.seasonRoasts[seasonKey()]) return ask('Replace this roast with a new take?', 'New roast').then(y => y && makeSeasonRoast()); makeSeasonRoast(); },
-  splay: () => { const key = seasonKey(), rec = S.seasonRoasts[key]; if (rec) playClip(key, rec, () => cachedBlob(key + '@' + rec.at)); },
+  splay: () => { const key = seasonKey(), rec = S.seasonRoasts[key]; if (rec) playClip(key, rec, () => sheetClip(key, key + '@' + rec.at, rec)); },
   sun: b => { S.settings.sun = b.dataset.v === '1'; save('settings'); applySun(); route(); },
 };
 document.addEventListener('change', e => {

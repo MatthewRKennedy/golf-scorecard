@@ -115,7 +115,7 @@ function handle_(req) {
     const recaps = ss.getSheetByName('Recaps');
     (req.deletes || []).forEach(function (id) {
       if (!idOk_(id)) return;
-      removeRows_(data, 0, id); removeRows_(scores, idCol, id); if (recaps) removeRows_(recaps, 0, id);
+      removeRows_(data, 0, id); removeRows_(scores, idCol, id); if (recaps) removeRoasts_(recaps, id);
       if (!findRow_(deleted, 0, id)) deleted.appendRow([id, Date.now()]);
     });
     const gone = ids_(deleted, 0), newRows = [];
@@ -157,6 +157,7 @@ function handle_(req) {
     if (!req.upOnly) {
       const read = function (sh) { return body_(sh).map(function (v) { return { id: String(v[0]), updated: Number(v[1]) || 0, json: String(v[2]) }; }); };
       out.rounds = read(data); out.courses = read(courses); out.players = read(players); out.deleted = ids_(deleted, 0);
+      try { out.seasons = seasonRoasts_(); } catch (e) { }
       // players' emails stay with the phones that keep score
       if (!admin) out.players.forEach(function (x) { try { const o = JSON.parse(x.json); if (o && o.email !== undefined) { delete o.email; x.json = JSON.stringify(o); } } catch (e) { } });
     }
@@ -360,7 +361,6 @@ function makeRecap_(req) {
   cache.put('recaps', String(used + 1), 3600);
   const narrId = Object.prototype.hasOwnProperty.call(NARRATORS, req.narrator) ? req.narrator : 'commentator', narr = NARRATORS[narrId];
   const kind = ['hole', 'pre', 'season'].indexOf(req.kind) >= 0 ? req.kind : 'round';
-  const hole = kind !== 'round'; // hole and pre-round roasts are short, not stored, voiced only if asked
   const voiceKey = req.voice === false ? '' : props.getProperty('ELEVENLABS_API_KEY'), model = props.getProperty('ELEVENLABS_MODEL') || 'eleven_v3';
   const tags = voiceKey && model === 'eleven_v3'
     ? '- You may use ' + (kind === 'hole' ? 'one audio tag' : 'up to three audio tags') + ' in square brackets to steer the delivery, such as [laughs], [sighs], [whispers], [clears throat] or [shouting].'
@@ -381,9 +381,11 @@ function makeRecap_(req) {
       out.audio = a.b64; out.mime = 'audio/mpeg';
       // only for a round the sheet still has (it may have been deleted while this was being written)
       const data = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Data');
-      if (!hole && data && findRow_(data, 0, req.id)) try { storeAudio_(req.id, narrId, text.text, a.b64); } catch (e) { out.voiceError = 'the audio could not be saved to the sheet'; }
+      if (keepRoast_(kind, req.id, data)) try { storeAudio_(req.id, narrId, text.text, a.b64); } catch (e) { out.voiceError = 'the audio could not be saved to the sheet'; }
     } else out.voiceError = a.error;
   }
+  // a season roast with no voice: still kept, so the whole group can read it and hear it in the phone's voice
+  if (kind === 'season' && !out.audio && keepRoast_(kind, req.id, null)) try { storeAudio_(req.id, narrId, text.text, ''); } catch (e) { }
   return out;
 }
 
@@ -565,7 +567,17 @@ function findVoice_(key, names) {
 }
 
 // Audio lives in a hidden "Recaps" tab, split into cell-sized pieces, so every phone in the group can play it.
-const CHUNK = 45000;
+// Rows: a round's roast (its id), its hole and pre-round roasts ("<round id>~h3", "<round id>~pre"), season roasts ("season~2026").
+const CHUNK = 45000, CLIP_ROUNDS = 25, CLIP_ID = /^(.+)~(h\d{1,2}|pre)$/;
+// Whether a roast just written should be kept for the group: a round roast only for a round the sheet has; a hole or
+// pre-round roast unless its round was deleted (the round itself is still being played, so it isn't on the sheet yet)
+function keepRoast_(kind, id, data) {
+  if (!idOk_(String(id))) return false;
+  if (kind === 'round') return !!(data && findRow_(data, 0, id));
+  if (kind === 'season') return /^season~[\w-]{1,20}$/.test(id);
+  const m = CLIP_ID.exec(id), del = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Deleted');
+  return !!m && !(del && findRow_(del, 0, m[1]));
+}
 function storeAudio_(id, narrId, text, b64) {
   const lock = lock_();
   try {
@@ -575,7 +587,33 @@ function storeAudio_(id, narrId, text, b64) {
     for (let i = 0; i < b64.length; i += CHUNK) row.push('~' + b64.slice(i, i + CHUNK));
     removeRows_(sh, 0, id);
     sh.appendRow(row);
+    if (CLIP_ID.test(id)) pruneClips_(sh);
   } finally { lock.releaseLock(); }
+}
+// Hole and pre-round recordings add up (about 2 MB a round): keep them for the latest rounds only. Older ones are still
+// read out by the phone's own voice, from the words saved with the round.
+function pruneClips_(sh) {
+  const n = sh.getLastRow() - 1; if (n < 1) return;
+  const v = sh.getRange(2, 1, n, 2).getValues(), last = {};
+  v.forEach(function (r) { const m = CLIP_ID.exec(String(r[0])); if (m) last[m[1]] = Math.max(last[m[1]] || 0, Number(r[1]) || 0); });
+  const keep = Object.keys(last).sort(function (a, b) { return last[b] - last[a]; }).slice(0, CLIP_ROUNDS);
+  for (let i = v.length - 1; i >= 0; i--) { const m = CLIP_ID.exec(String(v[i][0])); if (m && keep.indexOf(m[1]) < 0) sh.deleteRow(i + 2); }
+}
+// A deleted round takes its roasts with it: the round's own and its hole and pre-round ones
+function removeRoasts_(sh, id) {
+  const v = ids_(sh, 0), pre = String(id) + '~';
+  for (let i = v.length - 1; i >= 0; i--) if (v[i] === String(id) || (v[i].indexOf(pre) === 0 && CLIP_ID.test(v[i]))) sh.deleteRow(i + 2);
+}
+// The group's season roasts (words, narrator, whether there's a recording) for every phone's sync answer
+function seasonRoasts_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Recaps'); if (!sh) return [];
+  const out = [];
+  ids_(sh, 0).forEach(function (id, i) {
+    if (!/^season~[\w-]{1,20}$/.test(id)) return;
+    const r = sh.getRange(i + 2, 1, 1, Math.min(5, sh.getLastColumn())).getValues()[0];
+    out.push({ id: id, at: Number(r[1]) || 0, narrator: String(r[2] || ''), text: String(r[3] || ''), audio: !!(r[4] && String(r[4]).length > 1) });
+  });
+  return out;
 }
 function recapAudio_(id) {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Recaps');

@@ -19,7 +19,7 @@ run() {
 # Google Sheet script (runs the real Code.gs in Node)
 for t in gas-mock.js gas-fix-test.js gas-recap-test.js gas-scorer-test.js gas-scan-test.js gas-sheet-test.js gas-prompt-test.js; do run "$t"; done
 # the phone app in a Galaxy-sized Chromium
-for t in version.js regress.js bio.js paste.js resume.js mapdown.js fixtures.js resilience.js scan.js findcard.js voice.js extras.js holeview.js strokes.js e2e.js e2e2.js e2e3.js e2e4.js e2e7.js e2e9.js; do run "$t"; done
+for t in version.js regress.js bio.js paste.js resume.js mapdown.js fixtures.js resilience.js scan.js findcard.js voice.js extras.js holeview.js strokes.js share-roasts.js e2e.js e2e2.js e2e3.js e2e4.js e2e7.js e2e9.js; do run "$t"; done
 if [ "$1" != "quick" ]; then
   for t in e2e5.js e2e6.js e2e8.js journey.js; do run "$t"; done
   run monkey.js 300 1,2

@@ -82,6 +82,7 @@ async function syncPass(admin, url) {
   if (admin && j.viewKey) S.sync.key = j.viewKey;
   if (j.recapKeys) S.sync.recapKeys = j.recapKeys;
   if (j.prompts && typeof j.prompts === 'object') S.sync.prompts = j.prompts;
+  seasonsFromSheet(j.seasons);
   groupFromSheet(j.group);
   S.sync.role = j.role || (admin ? 'admin' : 'viewer'); if (j.scorerSet !== undefined) S.sync.scorerSet = j.scorerSet;
   // a round changed while this upload was on its way stays queued for the next one
