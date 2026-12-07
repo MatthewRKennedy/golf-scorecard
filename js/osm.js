@@ -12,18 +12,30 @@ async function getJSON(url, opts = {}, ms = 35000) {
     try { return await r.json(); } catch (e) { throw new Error('The map server sent back something unexpected. Try again in a moment.'); }
   } finally { clearTimeout(t); }
 }
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
-async function overpass(q) {
-  let last;
-  for (const u of OVERPASS) {
-    try {
-      const j = await getJSON(u, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) });
-      // a timed-out or overloaded query still answers 200, with a remark and no data: that's not "nothing here"
-      if (j && j.remark && /error|timed out|runtime|out of memory/i.test(j.remark)) throw new Error('The map server is busy. Try again in a moment.');
-      return j;
-    } catch (e) { last = e; }
+// OpenStreetMap's map servers are run by volunteers: the main one is often overloaded, and a mirror can be down for days
+// (answering with an error page). Try each in turn, and go round once more if they all failed quickly.
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const MAP_DOWN = "OpenStreetMap's course map servers aren't answering right now. They're run by volunteers and sometimes go down. Try again in a few minutes, or search by name.";
+async function overpass(q, onRetry) {
+  const t0 = Date.now(), broken = new Set();
+  for (let pass = 0; pass < 2; pass++) {
+    for (const u of OVERPASS) {
+      if (broken.has(u) || Date.now() - t0 > 60000) continue;
+      try {
+        const j = await getJSON(u, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) }, 25000);
+        // a timed-out or overloaded query still answers 200, with a remark and no data: that's not "nothing here"
+        if (!j || !Array.isArray(j.elements) || (j.remark && /error|timed out|runtime|out of memory/i.test(j.remark))) throw new Error('busy');
+        return j;
+      } catch (e) {
+        if (navigator.onLine === false) throw e;
+        if (/unexpected/.test(e.message)) broken.add(u); // an error page instead of data: that server is down, don't ask it again
+        if (onRetry) onRetry();
+      }
+    }
+    if (Date.now() - t0 > 15000) break; // only go round again if they all failed fast (busy, not broken)
+    await new Promise(r => setTimeout(r, 2500));
   }
-  throw last;
+  throw Object.assign(new Error(MAP_DOWN), { mapDown: true });
 }
 function locate() {
   return new Promise((res, rej) => {
@@ -34,7 +46,18 @@ function locate() {
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
   });
 }
-async function nearby(lat, lon) {
+// When the map servers are down: OpenStreetMap's place search (a separate service) still lists the courses around you.
+async function nearbyByName(lat, lon) {
+  const dy = 0.09, dx = dy / Math.max(0.2, Math.cos(lat * Math.PI / 180)); // about 10 km each way
+  const rs = await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=25&q=golf%20course&bounded=1&viewbox=' + [lon - dx, lat + dy, lon + dx, lat - dy].map(v => v.toFixed(4)).join(','));
+  if (!Array.isArray(rs)) throw new Error('bad answer');
+  return rs.filter(r => r.type === 'golf_course' || (r.category === 'leisure' && /golf/.test(r.type)))
+    .map(r => ({ id: r.osm_type + '/' + r.osm_id, name: r.name || 'Golf course (no name on map)', lat: +r.lat, lon: +r.lon }))
+    .filter(c => /^(way|relation)\/\d+$/.test(c.id) && isFinite(c.lat) && isFinite(c.lon))
+    .map(c => Object.assign(c, { d: dist([lat, lon], [c.lat, c.lon]), inside: false }))
+    .filter(c => c.d <= 10000).sort((a, b) => a.d - b.d);
+}
+async function nearby(lat, lon, onRetry) {
   const q = `[out:json][timeout:25];
 is_in(${lat},${lon})->.a;
 area.a["leisure"="golf_course"]->.in;
@@ -44,7 +67,9 @@ out tags center;
 make sep;
 out;
 .inside out tags center;`;
-  const j = await overpass(q);
+  let j;
+  try { j = await overpass(q, onRetry); }
+  catch (e) { if (!e.mapDown) throw e; const list = await nearbyByName(lat, lon).catch(() => { throw e; }); list.fallback = true; return list; }
   const list = new Map(), inside = new Set(); let after = false;
   for (const e of j.elements || []) {
     if (e.type === 'sep') { after = true; continue; }

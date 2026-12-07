@@ -243,6 +243,7 @@ If you or anyone installed the app from `https://matthewrkennedy.github.io/TestR
 
 - **The site shows 404:** Pages takes a few minutes after Part 2. Check **Settings → Pages** shows the branch `claude/golf-scoring-app-klss73` and folder `/ (root)`, and that the address ends in `/golf-scorecard/` (lowercase, with the slash).
 - **No "Install" option in Chrome:** make sure the address starts with `https://`, reload once, then try **⋮ → Add to home screen** again.
+- **"The course map servers aren't answering" or a list that says it comes from place search:** OpenStreetMap's map servers are run by volunteers and are sometimes down or overloaded. The app tries several, then lists nearby courses from OpenStreetMap's place search instead. Pick your course: if its hole map still won't load you get a blank scorecard (all par 4) to fix with **Edit pars** as you play, and the map is tried again next time. Courses you've played before always load from the phone.
 - **It can't find the course:** check location is allowed (Android **Settings → Apps → Chrome → Permissions → Location → Allow only while using the app**), or search the course by name from the start screen.
 - **"Not synced: wrong group passphrase":** the passphrase was changed; ask the admin for a new invite link.
 - **"Update the Google Sheet script to the latest version":** do *Updating the script later* in Part 4.

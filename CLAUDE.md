@@ -21,6 +21,7 @@ A phone web app (PWA) for a group of golf buddies: GPS course and hole finding, 
 - Duplicate globals: `grep -hoE "^(const|let|function|async function) [A-Za-z0-9_$]+" js/*.js | awk '{print $NF}' | sort | uniq -d` (must print nothing).
 - `tests/perf.js 400` times every screen with 400 rounds. `tests/monkey.js <actions> <seeds>` is a random-tap run. Screenshots go to `tests/out/` (not committed).
 - When adding a feature, add a test file for it to `tests/` and to `run-all.sh`.
+- `node tests/live.js` checks course lookup against the real OpenStreetMap servers (Overpass for maps, Nominatim for place search). The owner's cloud environment **golf-scorecard** allows those hosts; the Default environment doesn't. Overpass servers are volunteer-run and often down or overloaded: `js/osm.js` tries several, skips ones answering with error pages, falls back to Nominatim for the nearby list, and gives a blank card if a course's map can't load. The main server (overpass-api.de) refuses connections from the cloud sandbox, so live runs here only exercise the mirrors.
 
 ## Known gaps (not fixed, owner informed)
 Group passphrase has no guess limit; 27-hole courses numbered 1–9 per nine can mix holes; every sync downloads the whole history; a phone holds roughly 900–1,500 rounds; Back doesn't step back a hole; on iPhones roast audio may need a second tap; a hole roast being written at the moment the app is closed is lost.

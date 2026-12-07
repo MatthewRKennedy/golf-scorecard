@@ -145,7 +145,7 @@ async function phone() {
     const c = buildCourse({ id: 'way/1', lat: 40, lon: -75 }, [green, hole]); const h = c.holes[0];
     return h.green != null && h.geom[0][0] > h.geom[1][0] && h.m.blue === 400;
   }));
-  ok('map: a timed-out Overpass answer is an error, not "no courses here"', await E(async () => { const f0 = window.fetch; window.fetch = async () => new Response(JSON.stringify({ remark: 'runtime error: Query timed out', elements: [] }), { status: 200 }); try { await nearby(40, -75); return false; } catch (e) { return /busy/.test(e.message); } finally { window.fetch = f0; } }));
+  ok('map: a timed-out Overpass answer is an error, not "no courses here"', await E(async () => { const f0 = window.fetch; window.fetch = async () => new Response(JSON.stringify({ remark: 'runtime error: Query timed out', elements: [] }), { status: 200 }); try { await nearby(40, -75); return false; } catch (e) { return /busy|aren't answering/.test(e.message); } finally { window.fetch = f0; } }));
   ok('map: a group scorecard is not cut down by a smaller map', await E(() => { const c = { id: 'way/7', name: 'G', holes: Array.from({ length: 18 }, (_, i) => ({ n: i + 1, par: 5, hcp: i + 1, m: {} })), tees: [], rating: {} }; const f = buildCourse({ id: 'way/7' }, Array.from({ length: 9 }, (_, i) => ({ type: 'way', id: i, tags: { golf: 'hole', ref: String(i + 1), par: '4' }, geometry: [{ lat: 40, lon: -75 + i * 0.001 }, { lat: 40.003, lon: -75 + i * 0.001 }] }))); const o = overlayCourse(f, c); const e = overlayCourse(buildCourse({ id: 'way/7' }, []), c); return o.holes.length === 18 && o.holes.every(h => h.par === 5) && e === c; }));
   ok('no page errors', !errs.length, errs.join(' | '));
   await br.close();

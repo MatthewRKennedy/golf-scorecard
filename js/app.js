@@ -381,11 +381,11 @@ ${k.on ? `<label class="f" for="skv">Each skin is worth</label><div class="money
 function renderNear() {
   const el = document.getElementById('near'); if (!el) return;
   if (F.status === 'locating' || F.status === 'searching' || F.status === 'idle') {
-    el.innerHTML = `<p class="panel"><span class="spin"></span>${F.status === 'searching' ? 'Looking for golf courses around you…' : 'Getting your location…'}</p>`; return;
+    el.innerHTML = `<p class="panel"><span class="spin"></span>${F.status === 'searching' ? 'Looking for golf courses around you…' : 'Getting your location…'}${F.status === 'searching' && F.slow ? '<br><span class="mute small">The map server is slow; trying another one…</span>' : ''}</p>`; return;
   }
   if (F.status === 'error') { el.innerHTML = `<div class="panel"><p>${esc(F.msg)}</p><button class="btn" data-a="relocate">Try again</button></div>`; return; }
   if (!F.list.length) { el.innerHTML = `<div class="panel"><p>No golf courses found within 10 km of you. Search by name below.</p><button class="btn" data-a="relocate">Try again</button></div>`; return; }
-  el.innerHTML = `<h3>Near you</h3><ul class="list">${F.list.slice(0, 12).map((c, i) => `<li><button class="item" data-a="near" data-i="${i}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${c.inside ? "You're on this course" : kmOrMi(c.d) + ' away'}</span></span>${c.inside ? '<span class="tag">Here</span>' : '<span aria-hidden="true">›</span>'}</button></li>`).join('')}</ul>
+  el.innerHTML = `<h3>Near you</h3>${F.list.fallback ? '<p class="mute small">The course map servers are down right now, so this list comes from OpenStreetMap\'s place search and can\'t tell which course you\'re standing on. Pick yours: if its hole map won\'t load, you get a blank scorecard to fill in.</p>' : ''}<ul class="list">${F.list.slice(0, 12).map((c, i) => `<li><button class="item" data-a="near" data-i="${i}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${c.inside ? "You're on this course" : kmOrMi(c.d) + ' away'}</span></span>${c.inside ? '<span class="tag">Here</span>' : '<span aria-hidden="true">›</span>'}</button></li>`).join('')}</ul>
 <p><button class="btn ghost" data-a="relocate">↻ Refresh location</button></p>`;
 }
 function renderRes() {
@@ -400,8 +400,8 @@ async function locateNear() {
   F.status = 'locating'; renderNear();
   try {
     const [la, lo] = await locate();
-    F.status = 'searching'; renderNear();
-    F.list = await nearby(la, lo); F.status = 'done'; F.at = Date.now();
+    F.status = 'searching'; F.slow = false; renderNear();
+    F.list = await nearby(la, lo, () => { if (!F.slow && F.status === 'searching') { F.slow = true; renderNear(); } }); F.status = 'done'; F.at = Date.now();
     const inside = F.list.filter(c => c.inside);
     if (S.autoPick && inside.length === 1 && location.hash === '#find') { S.autoPick = false; return pickCourse(inside[0]); }
   } catch (e) { F.status = 'error'; F.msg = e.message || 'Something went wrong.'; }
@@ -414,7 +414,11 @@ async function pickCourse(stub) {
     app.innerHTML = `<div class="wrap"><p class="panel"><span class="spin"></span>Loading the scorecard for <b>${esc(stub.name)}</b>…</p></div>`;
     const from = location.hash;
     try { const f = await fetchCourse(c ? Object.assign({}, stub, { lat: c.lat ?? stub.lat, lon: c.lon ?? stub.lon, name: c.name }) : stub); c = c ? overlayCourse(f, c) : f; }
-    catch (e) { if (!c) { toast(e.message || 'Could not load that course'); return route(); } }
+    catch (e) {
+      if (location.hash !== from) return;
+      // the map servers are down or there's no signal: play on a blank card for this course, and fetch the map next time
+      if (!c) { c = Object.assign(buildCourse(stub, []), { blank: true }); toast(`Couldn't load the map for ${stub.name || 'this course'}, so here's a blank scorecard (all par 4). Fix the pars with Edit pars; the map is tried again next time.`); }
+    }
     // nothing on the map yet: a blank card to fill in, and the map is asked again next time
     if (!c.mapped && !c.manual) c.nogeo = true;
     S.courses[c.id] = c; save('courses');
@@ -429,6 +433,7 @@ async function pickCourse(stub) {
 // The map (f) under the group's scorecard (c): the group's pars, handicaps and holes win; the map adds the drawings.
 function overlayCourse(f, c) {
   if (!f.mapped) return c; // the map has nothing: keep the scorecard as it is
+  if (c.blank && !c.edited) return Object.assign(f, { used: c.used, rating: c.rating }); // a blank card this phone made and nobody filled in: the map's pars are better
   Object.assign(f, { name: c.name, rating: c.rating, edited: c.edited, updated: c.updated, pushed: c.pushed, used: c.used });
   f.holes.forEach(h => { const o = c.holes.find(x => x.n === h.n); if (o) Object.assign(h, { par: o.par, hcp: o.hcp, m: Object.assign({}, h.m, o.m) }); });
   c.holes.forEach(o => { if (!f.holes.some(h => h.n === o.n)) f.holes.push(Object.assign({}, o)); });
