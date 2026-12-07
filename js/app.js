@@ -212,8 +212,8 @@ ${OSM}<div class="actbar"><button class="btn" data-a="edit">Edit scorecard</butt
 ${r.stats ? statRow(r, pi, i, pv) : ''}${skr}</div>`;
     }).join('');
     app.innerHTML = `<div class="holev" id="hv">
-<h1 class="sr">Hole ${h.n}, par ${h.par}</h1><div class="hh"><div class="num" aria-hidden="true"><small>HOLE</small>${h.n}</div><div class="facts"><span><small>Par</small>${h.par}</span>${h.len ? `<span><small>${unit() === 'm' ? 'Metres' : 'Yards'}</small>${conv(h.len)}</span>` : ''}<span><small>Hcp</small>${h.hcp ?? '–'}</span></div><div class="hbtns">${canUndo(r) ? '<button class="icon" data-a="undo" aria-label="Undo the last change">↶ Undo</button>' : ''}<button class="icon" data-a="edit">Edit pars</button></div></div>
-<div id="gpsbar"></div><div id="hrbar">${holeBar(r)}</div>
+<h1 class="sr">Hole ${h.n}, par ${h.par}</h1><div class="hh"><div class="num" aria-hidden="true"><small>HOLE</small>${h.n}</div><div class="facts"><span><small>Par</small>${h.par}</span>${h.len ? `<span><small>${unit() === 'm' ? 'Metres' : 'Yards'}</small>${conv(h.len)}</span>` : ''}<span><small>Hcp</small>${h.hcp ?? '–'}</span></div><div class="hbtns"><button class="icon mic" data-a="say" aria-label="Say the scores for hole ${h.n}">🎤 Say it</button>${canUndo(r) ? '<button class="icon" data-a="undo" aria-label="Undo the last change">↶ Undo</button>' : ''}<button class="icon" data-a="edit">Edit pars</button></div></div>
+<div id="gpsbar"></div><div id="hrbar">${holeBar(r)}</div>${sayBar(r, i)}
 ${hasMap ? `<div class="map ${r.players.length > 2 ? 'compact' : ''}" id="map">${holeSVG(ch, lastFix)}<div class="dist" id="dist"><small>Waiting for GPS…</small></div></div>` : `<div class="nomap mute">No map of this hole yet, so no GPS yardage. Scoring works as normal.</div>`}
 ${SK ? `<div class="skbar">${skinStatus(r, SK, i)}</div>` : ''}
 ${rows}${ctpRow(r, i)}
@@ -619,6 +619,7 @@ const acts = {
     save('round', 'players', 'courses', 'setup'); redirect('hole'); // Back from the first hole goes home, not to a finished setup
     preLeft(S.round);
   },
+  say: () => sayOpen(),
   set: b => bump(+b.dataset.p, 's', (v, par) => v ?? par),
   inc: b => bump(+b.dataset.p, 's', (v, par) => Math.min(15, (v ?? par) + 1)),
   dec: b => bump(+b.dataset.p, 's', (v, par) => v == null ? Math.max(1, par - 1) : v <= 1 ? null : v - 1),
@@ -677,7 +678,7 @@ async function shareTextOnly(text) {
 }
 
 // actions that change the group's data; refused on a view-only phone
-const EDIT_ACTS = new Set(['start', 'recent', 'manual', 'scan', 'near', 'res', 'reopen', 'delround', 'begin', 'ragain', 'roast', 'hroast']);
+const EDIT_ACTS = new Set(['start', 'recent', 'manual', 'scan', 'near', 'res', 'reopen', 'delround', 'begin', 'ragain', 'roast', 'hroast', 'say']);
 app.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
   const f = acts[b.dataset.a]; if (!f) return;

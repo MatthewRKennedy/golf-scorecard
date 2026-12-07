@@ -122,7 +122,9 @@ ${lines.length ? `<ul class="pay">${lines.map(l => `<li>${esc(l)}</li>`).join(''
 
 /* ---------- undo ---------- */
 // Kept on the phone, so Undo still works after Android closes the app mid-round.
-const undoOk = x => !!x && ['s', 'p', 'fw', 'bx', 'ctp'].includes(x.key) && Number.isInteger(x.i) && x.i >= 0 && (x.key === 'ctp' || (Number.isInteger(x.pi) && x.pi >= 0));
+const undoOne = x => !!x && ['s', 'p', 'fw', 'bx', 'ctp'].includes(x.key) && Number.isInteger(x.i) && x.i >= 0 && (x.key === 'ctp' || (Number.isInteger(x.pi) && x.pi >= 0));
+// 'many' is one spoken update on one hole (several players and fields), undone in one tap
+const undoOk = x => undoOne(x) || (!!x && x.key === 'many' && Number.isInteger(x.i) && x.i >= 0 && Array.isArray(x.list) && x.list.length > 0 && x.list.every(y => undoOne(y) && y.i === x.i));
 const UNDO = (() => { const u = store.get('undo', null); return u && (typeof u.rid === 'string' || typeof u.rid === 'number') && Array.isArray(u.stack) ? { rid: u.rid, stack: u.stack.filter(undoOk).slice(-40) } : { rid: null, stack: [] }; })();
 const undoSave = () => { try { localStorage.setItem('gs.undo', JSON.stringify(UNDO)); } catch (e) { } }; // a full phone just loses the undo history
 function undoPush(r, u) { if (UNDO.rid !== r.id) { UNDO.rid = r.id; UNDO.stack = []; } UNDO.stack.push(u); if (UNDO.stack.length > 40) UNDO.stack.shift(); undoSave(); }
@@ -131,13 +133,18 @@ const undoReset = () => { UNDO.rid = null; UNDO.stack = []; undoSave(); };
 function undoLast() {
   const r = S.round; if (!canUndo(r)) return;
   const u = UNDO.stack.pop(), moved = r.cur !== u.i; undoSave();
-  if (u.i >= r.holes.length || (u.key !== 'ctp' && !(r[u.key] && r[u.key][u.pi]))) { views.hole(); return toast('That change can\'t be undone any more'); } // the player or hole has gone since
-  if (u.key === 'ctp') { r.side.ctpWin = r.side.ctpWin || {}; if (u.prev == null) delete r.side.ctpWin[u.i]; else r.side.ctpWin[u.i] = u.prev; }
-  else r[u.key][u.pi][u.i] = u.prev;
+  const list = u.key === 'many' ? u.list : [u];
+  // the player or hole has gone since
+  if (u.i >= r.holes.length || list.some(x => x.key !== 'ctp' && !(r[x.key] && r[x.key][x.pi]))) { views.hole(); return toast('That change can\'t be undone any more'); }
+  list.slice().reverse().forEach(x => {
+    if (x.key === 'ctp') { r.side = r.side || { nassau: '', ctp: '', presses: [], ctpWin: {} }; r.side.ctpWin = r.side.ctpWin || {}; if (x.prev == null) delete r.side.ctpWin[x.i]; else r.side.ctpWin[x.i] = x.prev; }
+    else r[x.key][x.pi][x.i] = x.prev;
+  });
   r.cur = u.i; r.updated = Date.now(); save('round');
+  if (u.key === 'many' && typeof SAY !== 'undefined') SAY.last = null;
   const what = { s: 'score', p: 'putts', fw: 'fairway', bx: 'bonus skin', ctp: 'closest to the pin' }[u.key];
   const y = window.scrollY; views.hole(); window.scrollTo(0, moved ? 0 : y);
-  toast(`Undone: ${u.key === 'ctp' ? what : r.players[u.pi].name + '\'s ' + what} on hole ${r.holes[u.i].n}`);
+  toast(u.key === 'many' ? `Undone: what you said on hole ${r.holes[u.i].n}` : `Undone: ${u.key === 'ctp' ? what : r.players[u.pi].name + '\'s ' + what} on hole ${r.holes[u.i].n}`);
 }
 
 /* ---------- season leaderboard ---------- */
