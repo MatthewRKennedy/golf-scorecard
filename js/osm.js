@@ -349,7 +349,7 @@ function wxFacts(w) {
 function wxBar(r, i) {
   const w = r && r.wx; if (!w) return '<div id="wxbar" hidden></div>';
   const hw = holeWind(r, i);
-  return `<div id="wxbar" class="mute small wxbar">${w.wind != null && w.wind >= 3 ? '🌬️' : '🌤️'} ${esc(wxText(w))}${hw ? ` · <b>${esc(hw)}</b> on this hole` : ''}</div>`;
+  return `<div id="wxbar" class="mute small wxbar">${ic(w.wind != null && w.wind >= 3 ? 'wind' : 'sun')}${esc(wxText(w))}${hw ? ` · <b>${esc(hw)}</b> on this hole` : ''}</div>`;
 }
 function wxRefresh() { const el = document.getElementById('wxbar'); if (el && S.round && location.hash === '#hole') el.outerHTML = wxBar(S.round, S.round.cur); }
 // The joke book's weather lines, for when the wind or the cold or the rain is worth a mention

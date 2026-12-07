@@ -132,6 +132,8 @@ const CAM = '<input type="file" id="camf" accept="image/*" hidden>';
 const editCid = () => S.round ? S.round.courseId : S.setup && S.setup.courseId;
 const editCourse = () => { const cid = editCid(); return SCAN.cid === cid && SCAN.draft ? SCAN.draft : S.courses[cid]; };
 
+// the flag on the green in the corner of the welcome card
+const HERO_ART = '<svg class="hero-art" viewBox="0 0 140 120" aria-hidden="true"><ellipse cx="78" cy="98" rx="60" ry="17" fill="#2f8a4e"/><ellipse cx="78" cy="96" rx="42" ry="11" fill="#8fd26b"/><ellipse cx="86" cy="96" rx="4.5" ry="1.8" fill="#0a2e1f"/><path d="M86 96V22" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><path d="M87.5 22.5 118 33l-30.5 11z" fill="#ffd21f"/><circle cx="58" cy="94" r="4" fill="#fff"/></svg>';
 const views = {
   home() {
     const r = S.round;
@@ -143,19 +145,19 @@ const views = {
 <p>${esc(r.players[0].name)}: ${t.thru ? `<b>${t.g}</b> (${toPar(t.toPar)}) thru ${t.thru}` : 'no scores yet'}</p>
 <div class="row"><button class="btn pri big" data-a="resume">Resume · hole ${r.holes[r.cur].n}</button><button class="btn" data-a="card">Scorecard</button></div></section>`;
     }
-    if (!canEdit()) h += `<section class="hero"><h1>Your group's golf</h1><p>This phone is view-only: every round your group's admin saves shows up here, with everyone's handicaps, stats and trends.</p>
+    if (!canEdit()) h += `<section class="hero">${HERO_ART}<h1>Your group's golf</h1><p>This phone is view-only: every round your group's admin saves shows up here, with everyone's handicaps, stats and trends.</p>
 <button class="btn pri big" data-a="history">See history &amp; stats</button></section>`;
     else if (r) h += `<p><button class="btn" data-a="start" style="width:100%">Start a different round…</button></p>`;
-    else h += `<section class="hero"><h1>Ready to play?</h1><p>We'll use your location to find the course you're on and load its scorecard.</p>
+    else h += `<section class="hero">${HERO_ART}<h1>Ready to play?</h1><p>We'll use your location to find the course you're on and load its scorecard.</p>
 <button class="btn pri big" data-a="start">Find my course</button></section>`;
     h += nextRoundPanel();
-    if (recent.length && canEdit()) h += `<h3>Recent courses</h3><ul class="list">${recent.map(c => `<li><button class="item" data-a="recent" data-id="${esc(c.id)}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${c.holes.length} holes · par ${c.holes.reduce((s, x) => s + x.par, 0)}</span></span><span aria-hidden="true">›</span></button></li>`).join('')}</ul>`;
+    if (recent.length && canEdit()) h += `<h3>Recent courses</h3><ul class="list">${recent.map(c => `<li><button class="item" data-a="recent" data-id="${esc(c.id)}"><span class="ii">${ic('flag')}</span><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${c.holes.length} holes · par ${c.holes.reduce((s, x) => s + x.par, 0)}</span></span>${ic('chev', 'chev')}</button></li>`).join('')}</ul>`;
     const sy = S.sync.url ? (isScorer() ? 'Scorer · ' : S.sync.admin ? 'Admin · ' : 'View-only · ') + (S.sync.err ? 'not synced: ' + S.sync.err : S.sync.last ? 'synced ' + ago(S.sync.last) : 'connected') : 'Not set up: rounds stay on this phone';
     h += `<ul class="list">
-<li><button class="item" data-a="history"><span class="grow"><b>History &amp; stats</b><span class="mute small">${S.rounds.length} round${S.rounds.length === 1 ? '' : 's'} · handicaps, courses, trends</span></span><span aria-hidden="true">›</span></button></li>
-<li><button class="item" data-a="players"><span class="grow"><b>Players &amp; handicaps</b><span class="mute small">${S.roster.length} player${S.roster.length === 1 ? '' : 's'}</span></span><span aria-hidden="true">›</span></button></li>
-<li><button class="item" data-a="syncpage"><span class="grow"><b>Shared history (Google Sheet)</b><span class="mute small">${esc(sy)}${waiting()}</span></span><span aria-hidden="true">›</span></button></li></ul>
-<section class="panel"><h3>Settings</h3>
+<li><button class="item" data-a="history"><span class="ii">${ic('chart')}</span><span class="grow"><b>History &amp; stats</b><span class="mute small">${S.rounds.length} round${S.rounds.length === 1 ? '' : 's'} · handicaps, courses, trends</span></span>${ic('chev', 'chev')}</button></li>
+<li><button class="item" data-a="players"><span class="ii">${ic('users')}</span><span class="grow"><b>Players &amp; handicaps</b><span class="mute small">${S.roster.length} player${S.roster.length === 1 ? '' : 's'}</span></span>${ic('chev', 'chev')}</button></li>
+<li><button class="item" data-a="syncpage"><span class="ii">${ic('sheet')}</span><span class="grow"><b>Shared history (Google Sheet)</b><span class="mute small">${esc(sy)}${waiting()}</span></span>${ic('chev', 'chev')}</button></li></ul>
+<section class="panel"><h3 class="ih">${ic('gear')}Settings</h3>
 <label class="f">Distances</label><div class="seg" style="margin-bottom:12px"><button data-a="units" data-v="yd" aria-pressed="${S.settings.units === 'yd'}">Yards</button><button data-a="units" data-v="m" aria-pressed="${S.settings.units === 'm'}">Metres</button></div>
 ${canEdit() ? `<label class="f">Roast recap after each round (explicit)</label><div class="seg" style="margin-bottom:12px"><button data-a="roast" data-v="1" aria-pressed="${roastOn()}">On</button><button data-a="roast" data-v="0" aria-pressed="${!roastOn()}">Off</button></div>` : ''}
 ${canEdit() ? `<label class="f">10-second roast of each hole</label><div class="seg" style="margin-bottom:12px">${[['ai', 'AI voice'], ['phone', 'Phone voice'], ['off', 'Off']].map(([v, l]) => `<button data-a="hroast" data-v="${v}" aria-pressed="${holeMode() === v}">${l}</button>`).join('')}</div>` : ''}
@@ -171,7 +173,7 @@ ${installEvt ? '<button class="btn dark big" data-a="install" style="margin-bott
     app.innerHTML = `<div class="wrap"><h1>Pick your course</h1><section id="near"></section>
 <form class="search" id="sf"><input type="search" id="q" placeholder="Course name or town" value="${esc(F.q)}" aria-label="Search courses" enterkeyhint="search"><button class="btn dark">Search</button></form>
 <section id="sres"></section>
-<div class="row"><button class="btn ghost" data-a="scan">📷 Photograph a scorecard</button><button class="btn ghost" data-a="manual">Type in a scorecard</button></div>${CAM}${OSM}</div>`;
+<div class="row"><button class="btn ghost" data-a="scan">${ic('camera')}Photograph a scorecard</button><button class="btn ghost" data-a="manual">Type in a scorecard</button></div>${CAM}${OSM}</div>`;
     renderNear(); renderRes();
     if (F.status === 'idle' || F.status === 'error' || Date.now() - F.at > 120000) locateNear();
   },
@@ -222,9 +224,9 @@ ${OSM}<div class="actbar"><button class="btn" data-a="edit">Edit scorecard</butt
 ${r.stats ? statRow(r, pi, i, pv) : ''}${skr}</div>`;
     }).join('');
     app.innerHTML = `<div class="holev" id="hv">
-<h1 class="sr">Hole ${h.n}, par ${h.par}</h1><div class="hh"><div class="num" aria-hidden="true"><small>HOLE</small>${h.n}</div><div class="facts"><span><small>Par</small>${h.par}</span>${h.len ? `<span><small>${unit() === 'm' ? 'Metres' : 'Yards'}</small>${conv(h.len)}</span>` : ''}<span><small>Hcp</small>${h.hcp ?? '–'}</span></div><div class="hbtns"><button class="icon mic" data-a="say" aria-label="Say the scores for hole ${h.n}">🎤 Say it</button>${canUndo(r) ? '<button class="icon" data-a="undo" aria-label="Undo the last change">↶ Undo</button>' : ''}<button class="icon" data-a="edit">Edit pars</button></div></div>
+<h1 class="sr">Hole ${h.n}, par ${h.par}</h1><div class="hh"><div class="num" aria-hidden="true"><small>HOLE</small>${h.n}</div><div class="facts"><span><small>Par</small>${h.par}</span>${h.len ? `<span><small>${unit() === 'm' ? 'Metres' : 'Yards'}</small>${conv(h.len)}</span>` : ''}<span><small>Hcp</small>${h.hcp ?? '–'}</span></div><div class="hbtns"><button class="icon mic" data-a="say" aria-label="Say the scores for hole ${h.n}">${ic('mic')}Say it</button>${canUndo(r) ? '<button class="icon" data-a="undo" aria-label="Undo the last change">' + ic('undo') + 'Undo</button>' : ''}<button class="icon" data-a="edit">${ic('edit')}Edit pars</button></div></div>
 <div id="gpsbar"></div><div id="hrbar">${holeBar(r)}</div>${sayBar(r, i)}${wxBar(r, i)}
-${hasMap ? `<div class="map ${r.players.length > 2 ? 'compact' : ''}" id="map">${holeSVG(ch, lastFix)}<div class="dist" id="dist"><small>Waiting for GPS…</small></div><button class="hvbtn" data-a="hview" aria-label="Hole overview: the whole hole with bunkers, water and your distances">🔍 Hole overview</button></div>` : `<div class="nomap mute">No map of this hole yet, so no GPS yardage. Scoring works as normal.</div>`}
+${hasMap ? `<div class="map ${r.players.length > 2 ? 'compact' : ''}" id="map">${holeSVG(ch, lastFix)}<div class="dist" id="dist"><small>Waiting for GPS…</small></div><button class="hvbtn" data-a="hview" aria-label="Hole overview: the whole hole with bunkers, water and your distances">${ic('map')}Hole overview</button></div>` : `<div class="nomap mute">No map of this hole yet, so no GPS yardage. Scoring works as normal.</div>`}
 ${strokeLine(r, i)}${SK ? `<div class="skbar">${skinStatus(r, SK, i)}</div>` : ''}
 ${rows}${ctpRow(r, i)}
 <div class="strip" aria-label="Jump to hole">${r.holes.map((x, k) => { const w = SK && SK.hole[k].st === 'won' ? r.players[SK.hole[k].p] : null; return `<button data-a="jump" data-i="${k}" class="${r.s.every(s => s[k] != null) ? 'done' : ''} ${k === i ? 'cur' : ''} ${w ? 'skwin s' + colorSlot(pkey(w.name)) : ''}" aria-label="Hole ${x.n}${w ? ', skin to ' + esc(w.name) : ''}">${x.n}</button>`; }).join('')}</div>
@@ -270,7 +272,7 @@ ${hasNet(p) && x.thru ? `<div class="kv"><span>Net${hasStrokes(p) ? ' (' + esc(p
 ${r.stats ? (st => `<div class="kv"><span>Putts</span><b>${st.pHoles ? st.putts : '–'}</b></div><div class="kv"><span>Fairways</span><b>${st.firN ? st.fir + '/' + st.firN : '–'}</b></div><div class="kv"><span>Greens</span><b>${st.girN ? st.gir + '/' + st.girN : '–'}</b></div>`)(statTotals(r, pi)) : ''}${(d => d != null ? `<div class="kv"><span>Differential</span><b>${d.toFixed(1)}</b></div>` : '')(differential(r, pi))}</div>`;
     }).join('');
     app.innerHTML = `<div class="wrap"><p class="mute small">${esc(fmtDate(r.date))}${r.tee && r.tee !== 'default' ? ' · ' + esc(teeName(r.tee)) + ' tees' : ''}${r.wx ? ' · ' + esc(wxText(r.wx)) : ''}</p><h1>${esc(r.courseName)}</h1>
-${past ? `${canEdit() ? `<button class="btn dark big" id="mailb" data-a="mail" data-id="${esc(r.id)}" style="margin-bottom:10px"${MAIL.busy ? ' disabled' : ''}>${MAIL.busy ? '<span class="spin"></span>Sending…' : '📧 Email the round'}</button>` : ''}` + recapPanel(r) + clipsPanel(r) : ''}<div class="sum">${sums}</div>${settleCard(r)}<div class="scroll">${t}</div>
+${past ? `${canEdit() ? `<button class="btn dark big" id="mailb" data-a="mail" data-id="${esc(r.id)}" style="margin-bottom:10px"${MAIL.busy ? ' disabled' : ''}>${MAIL.busy ? '<span class="spin"></span>Sending…' : `${ic('mail')}Email the round`}</button>` : ''}` + recapPanel(r) + clipsPanel(r) : ''}<div class="sum">${sums}</div>${settleCard(r)}<div class="scroll">${t}</div>
 <p class="mute small legendline">${skinsOn(r) ? 'Shaded score = won the skin on that hole (in that player\'s colour); → = tied, skin carried. ' : ''}${r.players.some(hasNet) ? '• = handicap stroke on that hole. ' : ''}Circle = birdie or better, square = bogey or worse.</p>${skinsOn(r) ? skinsCard(r, past) : ''}${sideOn(r) ? sideCard(r, past) : ''}
 ${past ? `<div class="row"><button class="btn dark" data-a="share" data-id="${esc(r.id)}">Share scores</button>${canEdit() ? `<button class="btn" data-a="reopen" data-id="${esc(r.id)}">Edit scores</button><button class="btn danger" data-a="delround" data-id="${esc(r.id)}">Delete round</button>` : ''}</div>`
       : `<div class="row"><button class="btn" data-a="resume">Back to hole ${r.holes[r.cur].n}</button><button class="btn" data-a="strokes">Strokes &amp; bets</button><button class="btn dark" data-a="share">Share scores</button></div><div style="height:10px"></div><button class="btn pri big" data-a="finish">Finish &amp; save round</button>`}</div>`;
@@ -290,7 +292,7 @@ ${r.side ? sidePanel(r.side, 'rb') : ''}
     if (!c) return redirect('home');
     const draft = c === SCAN.draft, tee = (S.round ? S.round.tee : S.setup.tee) || c.tees[0] || 'default';
     app.innerHTML = `<div class="wrap"><h1>Edit scorecard</h1><p class="mute">Changes are saved for this course on this phone${S.round ? ' and update the round you\'re playing' : ''}.</p>
-${draft ? '<p class="panel" role="status"><b>Filled in from your photo.</b> Check every number against the card (the AI can misread a smudge), then tap Save scorecard.</p>' : `<button type="button" class="btn" data-a="scan" style="width:100%;margin-bottom:14px">📷 Fill in from a photo of the scorecard</button>${CAM}${canLook() && !c.manual ? `<button type="button" class="btn" data-a="look" data-force="1" style="width:100%;margin-bottom:14px">🔎 Look up the scorecard online</button>` : ''}${LOOK[c.id] && LOOK[c.id].st === 'busy' ? '<p class="panel" role="status"><span class="spin"></span>Looking it up online…</p>' : ''}`}
+${draft ? '<p class="panel" role="status"><b>Filled in from your photo.</b> Check every number against the card (the AI can misread a smudge), then tap Save scorecard.</p>' : `<button type="button" class="btn" data-a="scan" style="width:100%;margin-bottom:14px">${ic('camera')}Fill in from a photo of the scorecard</button>${CAM}${canLook() && !c.manual ? `<button type="button" class="btn" data-a="look" data-force="1" style="width:100%;margin-bottom:14px">🔎 Look up the scorecard online</button>` : ''}${LOOK[c.id] && LOOK[c.id].st === 'busy' ? '<p class="panel" role="status"><span class="spin"></span>Looking it up online…</p>' : ''}`}
 <form id="ef"><label class="f" for="cn">Course name</label><input type="text" id="cn" value="${esc(c.name)}" style="margin-bottom:14px">
 ${(rt => `<div class="two"><div><label class="f" for="cr">Course rating${c.tees.length > 1 ? ' (' + esc(teeName(tee)) + ')' : ''}</label><input type="text" inputmode="decimal" id="cr" value="${esc(rt.cr || '')}" placeholder="e.g. 71.2"></div><div><label class="f" for="sl">Slope</label><input type="text" inputmode="numeric" id="sl" value="${esc(rt.slope || '')}" placeholder="e.g. 128"></div></div>
 <p class="mute small" style="margin:4px 0 14px">Printed on the scorecard for each tee. Used for handicaps; without them the app assumes rating = par and slope 113.</p>`)((c.rating && c.rating[tee]) || {})}
@@ -406,15 +408,15 @@ function renderNear() {
   }
   if (F.status === 'error') { el.innerHTML = `<div class="panel"><p>${esc(F.msg)}</p><button class="btn" data-a="relocate">Try again</button></div>`; return; }
   if (!F.list.length) { el.innerHTML = `<div class="panel"><p>No golf courses found within 10 km of you. Search by name below, or photograph the scorecard.</p><button class="btn" data-a="relocate">Try again</button></div>`; return; }
-  el.innerHTML = `<h3>Near you</h3>${F.list.fallback === 'pending' ? '<p class="mute small"><span class="spin"></span>Still checking which course you\'re standing on. Pick yours now if you see it.</p>' : F.list.fallback ? `<p class="mute small">The course map servers are down right now, so this list comes from OpenStreetMap's place search${F.list.some(c => c.inside) ? '' : " and can't tell which course you're standing on"}. Pick yours: if its hole map won't load, you get a blank scorecard to fill in, or photograph the scorecard.</p>` : ''}<ul class="list">${F.list.slice(0, 12).map((c, i) => `<li><button class="item" data-a="near" data-i="${i}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${c.inside ? "You're on this course" : kmOrMi(c.d) + ' away'}</span></span>${c.inside ? '<span class="tag">Here</span>' : '<span aria-hidden="true">›</span>'}</button></li>`).join('')}</ul>
-<p><button class="btn ghost" data-a="relocate">↻ Refresh location</button></p>`;
+  el.innerHTML = `<h3>Near you</h3>${F.list.fallback === 'pending' ? '<p class="mute small"><span class="spin"></span>Still checking which course you\'re standing on. Pick yours now if you see it.</p>' : F.list.fallback ? `<p class="mute small">The course map servers are down right now, so this list comes from OpenStreetMap's place search${F.list.some(c => c.inside) ? '' : " and can't tell which course you're standing on"}. Pick yours: if its hole map won't load, you get a blank scorecard to fill in, or photograph the scorecard.</p>` : ''}<ul class="list">${F.list.slice(0, 12).map((c, i) => `<li><button class="item" data-a="near" data-i="${i}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${c.inside ? "You're on this course" : kmOrMi(c.d) + ' away'}</span></span>${c.inside ? '<span class="tag">Here</span>' : ic('chev', 'chev')}</button></li>`).join('')}</ul>
+<p><button class="btn ghost" data-a="relocate">${ic('refresh')}Refresh location</button></p>`;
 }
 function renderRes() {
   const el = document.getElementById('sres'); if (!el) return;
   if (F.res === 'busy') { el.innerHTML = '<p class="panel"><span class="spin"></span>Searching…</p>'; return; }
   if (F.rmsg) { el.innerHTML = `<p class="panel">${esc(F.rmsg)}</p>`; return; }
   if (!F.res) { el.innerHTML = ''; return; }
-  el.innerHTML = F.res.length ? `<h3>Search results</h3><ul class="list">${F.res.map((c, i) => `<li><button class="item" data-a="res" data-i="${i}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${esc(c.addr)}</span></span><span aria-hidden="true">›</span></button></li>`).join('')}</ul>`
+  el.innerHTML = F.res.length ? `<h3>Search results</h3><ul class="list">${F.res.map((c, i) => `<li><button class="item" data-a="res" data-i="${i}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${esc(c.addr)}</span></span>${ic('chev', 'chev')}</button></li>`).join('')}</ul>`
     : '<p class="panel">No golf courses matched. Try the town name, or photograph the scorecard.</p>';
 }
 async function locateNear() {
@@ -775,12 +777,12 @@ function autoLook(c) {
 function lookPanel(c) {
   const L = LOOK[c.id];
   if (L && L.st === 'busy') return `<div class="panel look" id="lookp" role="status"><span class="spin"></span>Looking up the scorecard for <b>${esc(c.name)}</b> online. This usually takes under a minute; carry on setting up and it fills itself in.</div>`;
-  if (L && L.st === 'done') return `<div class="panel look ok" id="lookp" role="status">✓ ${esc(L.msg)} <a href="#edit">Check it</a></div>`;
+  if (L && L.st === 'done') return `<div class="panel look ok" id="lookp" role="status">${ic('check')} ${esc(L.msg)} <a href="#edit">Check it</a></div>`;
   if (!cardIncomplete(c)) return '<div id="lookp"></div>';
   const what = c.blank || !c.mapped ? "The map doesn't have this course's scorecard (or couldn't be reached), so every hole is par 4 and there are no hole handicaps."
     : c.missing ? `The map is missing ${c.missing} hole${c.missing > 1 ? 's' : ''} (set to par 4) and may have no hole handicaps.` : "The map has the pars but no hole handicaps, so handicap strokes can't go on the right holes.";
   return `<div class="panel look warnp" id="lookp"><p style="margin:0 0 10px"><b>${what}</b>${L && L.st === 'fail' ? ' ' + esc(L.msg) : ''}</p>
-<div class="row">${canLook() ? '<button class="btn" data-a="look">🔎 Look it up online</button>' : ''}<button class="btn" data-a="scan">📷 Photo of the card</button></div>${CAM}
+<div class="row">${canLook() ? `<button class="btn" data-a="look">${ic('search')}Look it up online</button>` : ''}<button class="btn" data-a="scan">${ic('camera')}Photo of the card</button></div>${CAM}
 ${canLook() ? '' : `<p class="mute small" style="margin:8px 0 0">${S.noLook === 'nokey' || (S.sync.url && S.sync.key) ? 'Looking it up online needs an Anthropic key: add one under Shared history → Admin.' : 'Looking it up online needs the shared Google Sheet (Shared history) with an Anthropic key.'} Or tap Edit scorecard and type it in.</p>`}</div>`;
 }
 // Show the lookup's progress wherever you are, without wiping what you're typing.

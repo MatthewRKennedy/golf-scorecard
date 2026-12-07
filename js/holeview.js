@@ -242,8 +242,8 @@ function hvList(H, fs, from) {
   const note = loading ? '<p class="mute small"><span class="spin"></span>Loading the bunkers, water and fairways for this course…</p>'
     : !have && err ? `<p class="mute small">Couldn't load the bunkers, water and fairways: OpenStreetMap's map servers aren't answering right now. Distances to the green still work. <button class="linkish" data-a="hvretry">Try again</button></p>`
       : have && !fs.some(f => f.k !== 'cp') ? '<p class="mute small">OpenStreetMap has no bunkers, water or fairways drawn for this hole yet, so only the green is shown.</p>' : '';
-  return `<p class="hv-from">${from.you ? '📍 From you' : '⛳ From the tee'}${from.you ? '' : ' <span class="mute small">(you\'re not on this hole; your distances show when you are)</span>'}</p>
-${big}${HV.tap ? `<p class="hv-tapinfo">🎯 To the spot you tapped: <b>${conv(hvD(me, HV.tap))}</b>, then <b>${conv(hvD(HV.tap, H.gc))}</b> to the middle of the green <button class="linkish" data-a="hvclear">Clear</button></p>` : '<p class="mute small hv-tip">Tap anywhere on the drawing to measure to that spot.</p>'}
+  return `<p class="hv-from">${from.you ? ic('pin') + 'From you' : ic('flag') + 'From the tee'}${from.you ? '' : ' <span class="mute small">(you\'re not on this hole; your distances show when you are)</span>'}</p>
+${big}${HV.tap ? `<p class="hv-tapinfo">${ic('target')}To the spot you tapped: <b>${conv(hvD(me, HV.tap))}</b>, then <b>${conv(hvD(HV.tap, H.gc))}</b> to the middle of the green <button class="linkish" data-a="hvclear">Clear</button></p>` : '<p class="mute small hv-tip">Tap anywhere on the drawing to measure to that spot.</p>'}
 ${items.length ? `<ul class="hv-list">${items.map(x => x.h).join('')}</ul>` : ''}${note}<p class="mute small">All distances in ${unit() === 'm' ? 'metres' : 'yards'}, straight line. Map: © OpenStreetMap contributors.</p>`;
 }
 function hvDraw() {

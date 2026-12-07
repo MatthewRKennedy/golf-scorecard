@@ -359,7 +359,7 @@ function holeBar(r) {
   const key = holeKey(r, j), n = r.holes[j].n, rec = r.hr && r.hr[j];
   if (RC.busy[key]) return `<div class="hrbar wait"><span class="spin"></span>Hole ${n} roast coming…</div>`;
   if (!rec) return '';
-  const lab = RC.loading === key ? 'Loading…' : RC.playing === key ? '■ Stop' : `▶ Play hole ${n} roast`;
+  const lab = RC.loading === key ? '<span class="spin"></span>Loading…' : RC.playing === key ? ic('stop') + 'Stop' : `${ic('play')}Play hole ${n} roast`;
   return `<button class="hrbar" data-a="hplay" data-i="${j}" aria-pressed="${RC.playing === key}">${lab}<span class="xtag">Explicit</span></button>`;
 }
 function holeBarRefresh() { const el = document.getElementById('hrbar'); if (el && S.round && location.hash === '#hole') el.innerHTML = holeBar(S.round); }
@@ -372,7 +372,7 @@ function recapPanel(r) {
   else if (rec) {
     const playing = RC.playing === r.id, loading = RC.loading === r.id;
     h += `<p class="mute small">Narrated by the ${esc(narrName(rec.narrator).toLowerCase())}${rec.ai ? '' : ' · built-in joke book'}${rec.audio ? '' : ' · read by your phone\'s voice'}</p>
-<div class="row"><button class="btn pri big" data-a="rplay" data-id="${esc(r.id)}" aria-pressed="${playing}">${loading ? '<span class="spin"></span>Loading…' : playing ? '■ Stop' : '▶ Listen'}</button></div>
+<div class="row"><button class="btn pri big" data-a="rplay" data-id="${esc(r.id)}" aria-pressed="${playing}">${loading ? '<span class="spin"></span>Loading…' : playing ? ic('stop') + 'Stop' : ic('play') + 'Listen'}</button></div>
 <div class="row"><button class="btn" data-a="rshare" data-id="${esc(r.id)}">${rec.audio ? 'Send audio' : 'Share roast'}</button>${canEdit() ? `<button class="btn ghost" data-a="ragain" data-id="${esc(r.id)}">Another take</button>` : ''}</div>
 <details><summary>Read it</summary><p class="rtext">${esc(rec.text.replace(/\[[^\]]{1,30}\]\s*/g, ''))}</p></details>`;
   } else if (canEdit()) h += `<p class="mute">A filthy 30-second recap of the round, read by a random narrator.</p><button class="btn pri big" data-a="ragain" data-id="${esc(r.id)}">Make the roast</button>`;
@@ -383,7 +383,7 @@ function recapPanel(r) {
 function clipsPanel(r) {
   const hs = Object.keys(r.hr || {}).map(Number).filter(i => r.holes[i] && r.hr[i]).sort((a, b) => a - b);
   if (!r.pre && !hs.length) return '';
-  const btn = (k, key, lab) => `<button class="btn clipb" data-a="cplay" data-id="${esc(r.id)}" data-k="${k}" aria-pressed="${RC.playing === key}">${RC.loading === key ? '<span class="spin"></span>' : RC.playing === key ? '■ ' : '▶ '}${lab}</button>`;
+  const btn = (k, key, lab) => `<button class="btn clipb" data-a="cplay" data-id="${esc(r.id)}" data-k="${k}" aria-pressed="${RC.playing === key}">${RC.loading === key ? '<span class="spin"></span>' : RC.playing === key ? ic('stop') : ic('play')}${lab}</button>`;
   const open = RC.playing && String(RC.playing).startsWith(r.id + '~');
   return `<details class="panel clips" id="clips"${open || CLIPS.open === r.id ? ' open' : ''}><summary><b>Hole-by-hole roasts</b> <span class="mute small">(${[r.pre ? 'pre-round' : '', hs.length ? hs.length + ' hole' + (hs.length > 1 ? 's' : '') : ''].filter(Boolean).join(' + ')})</span><span class="xtag">Explicit</span></summary>
 <div class="clipg">${r.pre ? btn('pre', preKey(r), 'Pre-round') : ''}${hs.map(i => btn(i, holeKey(r, i), 'Hole ' + esc(r.holes[i].n))).join('')}</div></details>`;
@@ -504,7 +504,7 @@ function preBar(r) {
   const key = preKey(r);
   if (RC.busy[key]) return `<div class="hrbar wait"><span class="spin"></span>Pre-round roast coming…</div>`;
   if (!r.pre) return '';
-  const lab = RC.loading === key ? 'Loading…' : RC.playing === key ? '■ Stop' : '▶ Play pre-round roast';
+  const lab = RC.loading === key ? '<span class="spin"></span>Loading…' : RC.playing === key ? ic('stop') + 'Stop' : ic('play') + 'Play pre-round roast';
   return `<button class="hrbar" data-a="pplay" aria-pressed="${RC.playing === key}">${lab}<span class="xtag">Explicit</span></button>`;
 }
 
@@ -573,7 +573,7 @@ async function mailRound(r) {
     if (await ask(`The email didn't send (${why}). Send it from your phone's email app instead?`, 'Use my email app')) mailApp(to, c);
   } finally { MAIL.busy = ''; mailBtn(); }
 }
-const mailBtn = () => { const b = document.getElementById('mailb'); if (b) { b.disabled = !!MAIL.busy; b.innerHTML = MAIL.busy ? '<span class="spin"></span>Sending…' : '📧 Email the round'; } };
+const mailBtn = () => { const b = document.getElementById('mailb'); if (b) { b.disabled = !!MAIL.busy; b.innerHTML = MAIL.busy ? '<span class="spin"></span>Sending…' : ic('mail') + 'Email the round'; } };
 function mailApp(to, c) {
   let body = mailText(c); if (body.length > 1800) body = body.slice(0, 1800) + '…';
   location.href = 'mailto:' + to.map(x => encodeURIComponent(x.email)).join(',') + '?subject=' + encodeURIComponent(c.subject) + '&body=' + encodeURIComponent(body);

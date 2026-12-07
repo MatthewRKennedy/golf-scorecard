@@ -222,7 +222,7 @@ function seasonRoastPanel() {
   let h = `<section class="panel recap" id="sroast"><div class="rh"><h2>${roastTitle()}</h2><span class="xtag">Explicit</span></div>`;
   if (busy) h += `<p><span class="spin"></span>The ${esc(narrName(busy).toLowerCase())} is going through the whole sorry season…</p>`;
   else if (rec) h += `<p class="mute small">Narrated by the ${esc(narrName(rec.narrator).toLowerCase())}${rec.ai ? '' : ' · built-in joke book'}</p>
-<div class="row"><button class="btn pri big" data-a="splay" aria-pressed="${RC.playing === key}">${RC.loading === key ? '<span class="spin"></span>Loading…' : RC.playing === key ? '■ Stop' : '▶ Listen'}</button></div>
+<div class="row"><button class="btn pri big" data-a="splay" aria-pressed="${RC.playing === key}">${RC.loading === key ? '<span class="spin"></span>Loading…' : RC.playing === key ? ic('stop') + 'Stop' : ic('play') + 'Listen'}</button></div>
 ${canEdit() ? '<div class="row"><button class="btn ghost" data-a="sroast">Another take</button></div>' : ''}<details><summary>Read it</summary><p class="rtext">${esc(rec.text.replace(/\[[^\]]{1,30}\]\s*/g, ''))}</p></details>`;
   else if (!canEdit()) h += `<p class="mute">No roast of this ${SEA.year === 'all' ? 'history' : SEA.month ? 'month' : 'season'} yet. Only the admin can make one; it shows up here when they do.</p>`;
   else h += `<p class="mute">A 45-second roast of the whole ${SEA.year === 'all' ? 'history' : SEA.month ? 'month' : 'season'}: the money, the meltdowns, the worst holes.</p><button class="btn pri big" data-a="sroast">Roast the ${SEA.year === 'all' ? 'lot of them' : SEA.month ? 'month' : 'season'}</button>`;

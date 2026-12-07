@@ -158,7 +158,7 @@ const finished = () => {
 
     // Email the round
     await t.pg.evaluate(id => go('card-' + id), 'xr1'); await t.pg.waitForSelector('#mailb');
-    ok('a finished round has "📧 Email the round" at the top', await t.pg.$eval('#mailb', b => b.getBoundingClientRect().top) < 400);
+    ok('a finished round has "Email the round" at the top', await t.pg.$eval('#mailb', b => b.getBoundingClientRect().top) < 400);
     ok('the card shows the weather', /wind 20 mph from the NW/.test(await t.pg.$eval('.wrap > p.mute', e => e.textContent)));
     await t.pg.click('#mailb');
     const q = await yes(t.pg);

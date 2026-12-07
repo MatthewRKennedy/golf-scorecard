@@ -1,7 +1,7 @@
 'use strict';
 /* Share a round: a scorecard picture plus a short text summary, through the phone's share sheet. */
 
-const CARD = { turf: '#0e4a2f', turf2: '#2c7a3e', flag: '#ffd21f', ink: '#0f1f17', mute: '#5b6b62', line: '#d5dfd8', soft: '#f1f6f2', under: '#c8102e', over: '#1f3b8a' };
+const CARD = { turf: '#0b3a28', turf2: '#1d7a46', flag: '#ffd21f', ink: '#0f1f17', mute: '#5b6b62', line: '#d5dfd8', soft: '#f1f6f2', under: '#c8102e', over: '#1f3b8a' };
 const NUMF = '"Barlow Condensed","Arial Narrow",Arial,sans-serif';
 
 async function cardImage(r) {
@@ -26,9 +26,12 @@ async function cardImage(r) {
   const g = cv.getContext('2d'); g.scale(sc, sc);
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
   // header
-  g.fillStyle = CARD.turf; g.fillRect(0, 0, W, 150);
-  g.fillStyle = CARD.flag; g.beginPath(); g.moveTo(W - 92, 38); g.lineTo(W - 44, 54); g.lineTo(W - 92, 70); g.fill();
-  g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(W - 94, 36); g.lineTo(W - 94, 120); g.stroke();
+  const hg = g.createLinearGradient(0, 0, W * 0.6, 150); hg.addColorStop(0, '#13603f'); hg.addColorStop(1, CARD.turf);
+  g.fillStyle = hg; g.fillRect(0, 0, W, 150);
+  g.fillStyle = 'rgba(255,255,255,.04)'; for (let x = -150; x < W; x += 72) { g.beginPath(); g.moveTo(x, 150); g.lineTo(x + 80, 0); g.lineTo(x + 116, 0); g.lineTo(x + 36, 150); g.fill(); }
+  g.fillStyle = '#8fd46c'; g.beginPath(); g.ellipse(W - 88, 124, 40, 10, 0, 0, 7); g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(W - 94, 36); g.lineTo(W - 94, 122); g.stroke();
+  g.fillStyle = CARD.flag; g.beginPath(); g.moveTo(W - 90, 36); g.bezierCurveTo(W - 76, 40, W - 62, 31, W - 42, 38); g.bezierCurveTo(W - 48, 46, W - 48, 56, W - 42, 64); g.bezierCurveTo(W - 62, 57, W - 76, 66, W - 90, 62); g.fill();
   g.fillStyle = '#fff'; g.font = `700 54px ${NUMF}`; g.textBaseline = 'alphabetic';
   g.fillText(fit(g, r.courseName, W - P * 2 - 90), P, 80);
   g.font = `500 28px ${NUMF}`; g.fillStyle = '#d5eadb';

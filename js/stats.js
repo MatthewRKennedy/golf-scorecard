@@ -40,7 +40,7 @@ function roundsView() {
   const rs = S.rounds;
   app.innerHTML = `<div class="wrap">${tabs('history')}<h1>Rounds</h1>${syncLine()}
 ${rs.length ? `<ul class="list">${rs.map(r => `<li><button class="item" data-a="past" data-id="${esc(r.id)}"><span class="grow"><b>${esc(r.courseName)}</b><span class="mute small">${esc(fmtDate(r.date))} · ${r.holes.length} holes${skinsOn(r) ? ' · skins' : ''}</span>
-<span class="small">${r.players.map((p, pi) => { const t = totals(r, pi); return `${esc(p.name)} <b>${t.thru ? t.g : '–'}</b>`; }).join(' · ')}</span></span><span aria-hidden="true">›</span></button></li>`).join('')}</ul>`
+<span class="small">${r.players.map((p, pi) => { const t = totals(r, pi); return `${esc(p.name)} <b>${t.thru ? t.g : '–'}</b>`; }).join(' · ')}</span></span>${ic('chev', 'chev')}</button></li>`).join('')}</ul>`
     : '<p class="panel">No rounds yet. Finished rounds show up here, and in the shared Google Sheet once it is set up.</p>'}</div>`;
 }
 
@@ -85,7 +85,7 @@ ${canEdit() ? `<form id="biof" class="panel" data-k="${esc(key)}"><label class="
  : p.bio ? `<section class="panel"><h3>About ${esc(p.name)}</h3><p style="margin:0">${esc(p.bio)}</p></section>` : ''}
 ${canEdit() ? `<form id="emf" class="panel" novalidate data-k="${esc(key)}"><label class="f" for="emt"><b>${esc(p.name)}'s email</b> (for the round summary)</label>
 <input type="email" id="emt" maxlength="100" autocomplete="off" inputmode="email" placeholder="name@example.com" value="${esc(p.email || '')}" style="margin-bottom:6px">
-<p class="mute small" style="margin:0 0 10px">After a round, <b>📧 Email the round</b> sends everyone who played a summary, their skins and a funny write-up. Only phones that keep score can see emails.</p><button class="btn dark">Save email</button></form>` : ''}
+<p class="mute small" style="margin:0 0 10px">After a round, <b>Email the round</b> sends everyone who played a summary, their skins and a funny write-up. Only phones that keep score can see emails.</p><button class="btn dark">Save email</button></form>` : ''}
 <p><a class="btn" href="#trends" data-a="trendfor" data-k="${esc(key)}">See ${esc(p.name)}'s trends</a></p>
 ${canEdit() ? `<details class="panel"><summary>Rename or merge</summary><form id="renf" data-k="${esc(key)}"><label class="f" for="rn">New name. Use another player's name to merge the two (for example "Dave" and "Dave S").</label><div class="search" style="margin:0"><input type="text" id="rn" list="rlist" value="${esc(p.name)}" autocomplete="off"><button class="btn dark">Save</button></div></form>${rosterList()}</details>` : ''}
 ${Object.keys(byCourse).length ? `<h2>By course</h2><div class="scroll" tabindex="0" aria-label="Table, scrolls sideways"><table class="grid"><thead><tr><th>Course</th><th>Rounds</th><th>Avg 18</th><th>Best</th><th>± par / 18</th></tr></thead><tbody>
@@ -102,7 +102,7 @@ function coursesView() {
   S.rounds.forEach(r => { const c = by[r.courseId] = by[r.courseId] || { id: r.courseId, name: r.courseName, n: 0, last: r.date, best: null }; c.n++; if (r.date > c.last) c.last = r.date;
     r.players.forEach((p, pi) => { const t = totals(r, pi); if (r.holes.length === 18 && t.thru === 18 && (c.best == null || t.g < c.best.g)) c.best = { g: t.g, who: p.name }; }); });
   const cs = Object.values(by).sort((a, b) => b.last.localeCompare(a.last));
-  app.innerHTML = `<div class="wrap">${tabs('courses')}<h1>Courses</h1>${cs.length ? `<ul class="list">${cs.map(c => `<li><a class="item" href="#course-${encodeURIComponent(c.id)}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${c.n} round${c.n > 1 ? 's' : ''} · last ${esc(shortDate(c.last))}${c.best ? ` · best ${c.best.g} (${esc(c.best.who)})` : ''}</span></span><span aria-hidden="true">›</span></a></li>`).join('')}</ul>` : '<p class="panel">Courses you play show up here.</p>'}</div>`;
+  app.innerHTML = `<div class="wrap">${tabs('courses')}<h1>Courses</h1>${cs.length ? `<ul class="list">${cs.map(c => `<li><a class="item" href="#course-${encodeURIComponent(c.id)}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${c.n} round${c.n > 1 ? 's' : ''} · last ${esc(shortDate(c.last))}${c.best ? ` · best ${c.best.g} (${esc(c.best.who)})` : ''}</span></span>${ic('chev', 'chev')}</a></li>`).join('')}</ul>` : '<p class="panel">Courses you play show up here.</p>'}</div>`;
 }
 function courseView(id) {
   const rs = S.rounds.filter(r => r.courseId === id); if (!rs.length) return redirect('courses');

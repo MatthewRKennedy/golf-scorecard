@@ -151,7 +151,7 @@ const merionNoHcp = JSON.stringify(Object.assign(JSON.parse(merion.body), {})).r
     await t.pg.evaluate(id => { const c = S.courses[id]; c.holes[0].par = 5; c.holes[0].hcp = 1; stamp(c); save('courses'); }, BLUE.id);
     const n = t.seen.filter(a => a === 'findcard').length;
     await t.pg.goto(BASE + '#edit'); await t.pg.waitForSelector('[data-a="look"]');
-    ok('Edit scorecard has "🔎 Look up the scorecard online"', /Look up the scorecard online/.test(await t.pg.textContent('[data-a="look"]')) && t.seen.filter(a => a === 'findcard').length === n);
+    ok('Edit scorecard has "Look up the scorecard online"', /Look up the scorecard online/.test(await t.pg.textContent('[data-a="look"]')) && t.seen.filter(a => a === 'findcard').length === n);
     await t.pg.click('[data-a="look"]'); await t.pg.waitForFunction(id => S.courses[id].holes[0].par === 4, BLUE.id, { timeout: 30000 });
     ok('...which refreshes the card when asked', (await t.pg.inputValue('input[name="par0"]')) === '4');
     await t.ctx.close(); }

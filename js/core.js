@@ -13,6 +13,8 @@ const store = {
 const badId = k => k === '__proto__' || k === 'constructor' || k === 'prototype';
 // Plain objects keyed by data (course ids, player names) have no prototype, so no name can collide with one.
 const dict = o => Object.assign(Object.create(null), o);
+// a line icon from the set in index.html (i-flag, i-mic, ...): decorative, so screen readers skip it
+const ic = (n, cls = '') => `<svg class="ic${cls ? ' ' + cls : ''}" aria-hidden="true" focusable="false"><use href="#i-${n}"/></svg>`;
 const SKIN_TYPES_DEFAULT = 'Sandy, Par 3, Chip-in, Birdie, Other';
 // The extra skins on offer: "Greenie" became "Par 3", and "Birdie" joined the list.
 function skinTypesV3(list) {

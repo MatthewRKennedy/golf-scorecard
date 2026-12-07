@@ -84,7 +84,7 @@ const SIGNIN = '<!DOCTYPE html><html><head><title>Sign in - Google Accounts</tit
 
   // ---------- 3. a real app update: new version served, phone picks it up ----------
   { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gsupd-')), root = path.join(__dirname, '..');
-    for (const f of ['index.html', 'app.css', 'sw.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) fs.copyFileSync(path.join(root, f), path.join(dir, f));
+    for (const f of ['index.html', 'app.css', 'sw.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']) fs.copyFileSync(path.join(root, f), path.join(dir, f));
     for (const d of ['js', 'google-sheet']) { fs.mkdirSync(path.join(dir, d)); for (const f of fs.readdirSync(path.join(root, d))) fs.copyFileSync(path.join(root, d, f), path.join(dir, d, f)); }
     // served from this test on a free port, so a server left over from an earlier run can't answer instead
     const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.gs': 'text/plain', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };

@@ -1,8 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#0e4a2f"/>
-  <ellipse cx="256" cy="400" rx="190" ry="62" fill="#2c7a3e"/>
-  <ellipse cx="256" cy="392" rx="120" ry="34" fill="#a6e394"/>
-  <ellipse cx="256" cy="392" rx="14" ry="6" fill="#0b2a1b"/>
-  <path d="M256 392V112" stroke="#fff" stroke-width="16" stroke-linecap="round"/>
-  <path d="M264 112l140 48-140 48z" fill="#ffd21f"/>
+  <defs>
+    <radialGradient id="bg" cx="30%" cy="18%" r="95%">
+      <stop offset="0" stop-color="#22895a"/><stop offset=".55" stop-color="#0f4d33"/><stop offset="1" stop-color="#082c1e"/>
+    </radialGradient>
+    <pattern id="mow" width="72" height="72" patternUnits="userSpaceOnUse" patternTransform="rotate(-28)">
+      <rect width="36" height="72" fill="#fff" fill-opacity=".045"/>
+    </pattern>
+    <radialGradient id="green" cx="45%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#c4f0a6"/><stop offset=".7" stop-color="#8fd46c"/><stop offset="1" stop-color="#5fae48"/>
+    </radialGradient>
+    <linearGradient id="flag" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe15a"/><stop offset="1" stop-color="#f5b800"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="38%" cy="32%" r="70%">
+      <stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d9e2dc"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#mow)"/>
+  <ellipse cx="262" cy="368" rx="168" ry="56" fill="#06251a" fill-opacity=".35"/>
+  <ellipse cx="256" cy="356" rx="166" ry="54" fill="url(#green)"/>
+  <ellipse cx="256" cy="352" rx="140" ry="40" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="3"/>
+  <ellipse cx="272" cy="356" rx="17" ry="7" fill="#0a2e1f"/>
+  <path d="M272 354V122" stroke="#06251a" stroke-opacity=".25" stroke-width="16" stroke-linecap="round" transform="translate(5 3)"/>
+  <path d="M272 354V122" stroke="#fff" stroke-width="13" stroke-linecap="round"/>
+  <path d="M279 122c34 8 62 -10 106 4c-13 18 -13 38 0 58c-44 -14 -72 4 -106 -4z" fill="url(#flag)"/>
+  <path d="M279 122c34 8 62 -10 106 4c-13 18 -13 38 0 58c-44 -14 -72 4 -106 -4z" fill="none" stroke="#c99400" stroke-opacity=".35" stroke-width="2"/>
+  <ellipse cx="196" cy="368" rx="22" ry="6" fill="#06251a" fill-opacity=".35"/>
+  <circle cx="192" cy="350" r="19" fill="url(#ball)"/>
+  <g fill="#b9c7be"><circle cx="186" cy="345" r="2.2"/><circle cx="195" cy="342" r="2.2"/><circle cx="199" cy="351" r="2.2"/><circle cx="188" cy="354" r="2.2"/></g>
 </svg>

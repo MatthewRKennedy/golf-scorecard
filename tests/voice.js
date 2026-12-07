@@ -125,7 +125,7 @@ const FAKE_SR = () => {
   {
     const { ctx, pg, errs } = await open(round(['Matt', 'Doug', 'Jerry'], { cur: 1 }));
     await pg.evaluate(() => { S.round.s[2][1] = 6; S.round.p[2][1] = 2; save('round'); views.hole(); });
-    ok('hole screen has a 🎤 Say it button', await pg.isVisible('[data-a="say"]'));
+    ok('hole screen has a Say it button', await pg.isVisible('[data-a="say"]'));
     await pg.evaluate(() => { window.__say = [{ alts: ['Matt got a five with two puts and two skins Doug got a four', 'Matt got a 5 with 2 putts and two skins Doug got a 4'] }]; });
     await pg.click('[data-a="say"]');
     await pg.waitForSelector('.dlg.say', { state: 'hidden', timeout: 5000 }).catch(async e => { console.log('DIALOG', await pg.evaluate(() => modal.innerText + ' | ' + document.querySelector('#saytx').value + ' | ' + JSON.stringify(window.__sr))); throw e; });

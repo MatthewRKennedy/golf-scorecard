@@ -246,7 +246,7 @@ const SAY_MIC = "To allow the microphone: Android Settings → Apps → Chrome �
 const SAY_ERR = {
   'not-allowed': "The app isn't allowed to use the microphone. " + SAY_MIC, 'service-not-allowed': "The app isn't allowed to use the microphone. " + SAY_MIC,
   network: "Turning speech into words needs a phone signal. Type it in the box instead, or tap the 🎤 on your keyboard.",
-  'no-speech': "Didn't hear anything. Tap 🎤 Listen again and start talking after the beep.",
+  'no-speech': "Didn't hear anything. Tap Listen again and start talking after the beep.",
   'audio-capture': "The microphone isn't working. Another app may be using it.",
   'language-not-supported': "Voice isn't available in this phone's language. Type it in the box instead.",
 };
@@ -256,7 +256,7 @@ const sayExample = r => {
 };
 function sayBar(r, i) {
   const x = SAY.last; if (!x || x.rid !== r.id || x.i !== i) return '';
-  return `<div class="said" role="status"><span class="mute small">🎤 “${esc(x.text)}”</span>${x.summary.map(l => `<div>${esc(l)}</div>`).join('')}${x.notes.map(l => `<div class="small warn">${esc(l)}</div>`).join('')}</div>`;
+  return `<div class="said" role="status"><span class="mute small">${ic('mic')}“${esc(x.text)}”</span>${x.summary.map(l => `<div>${esc(l)}</div>`).join('')}${x.notes.map(l => `<div class="small warn">${esc(l)}</div>`).join('')}</div>`;
 }
 async function sayOpen() {
   const r = S.round; if (!r) return;
@@ -293,11 +293,11 @@ async function sayOpen() {
     try { me.start(); mic.disabled = true; st.textContent = 'Listening… say a name, then what they got.'; } catch (e) { rec = null; st.textContent = "Couldn't start the microphone. Type it in the box instead."; }
   };
   const p = openDlg(`<div class="dlg say" role="dialog" aria-modal="true" aria-labelledby="dlgt">
-<p id="dlgt"><b>🎤 Hole ${esc(h.n)}: say what happened</b></p>
+<p id="dlgt"><b>${ic('mic')}Hole ${esc(h.n)}: say what happened</b></p>
 <p class="small" id="sayst" role="status"></p>
 <textarea id="saytx" rows="3" aria-label="What you said" placeholder="${esc(sayExample(r))}"></textarea>
 <p class="small warn" id="saymsg" role="alert"></p>
-<div class="row"><button class="btn" data-r="mic">🎤 Listen again</button><button class="btn pri" data-r="ok">Use this</button></div>
+<div class="row"><button class="btn" data-r="mic">${ic('mic')}Listen again</button><button class="btn pri" data-r="ok">Use this</button></div>
 <button class="btn ghost" data-r="x" style="width:100%;margin-top:10px">Cancel</button></div>`, e => {
     const b = e.target.closest('[data-r]'); if (!b) return undefined;
     if (b.dataset.r === 'x') return null;
