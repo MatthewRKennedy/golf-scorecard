@@ -59,5 +59,38 @@ let fails = 0; const ok = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL '
   // 7. offline: says so straight away
   { const t = await mk(good); await t.ctx.setOffline(true); const txt = await find(t.pg);
     ok('offline: says so', /offline/i.test(txt), txt); await t.ctx.close(); }
+  // 8. map servers slow: the place-search list shows within a few seconds, then the full answer replaces it
+  //    and, standing on a course, it's picked for you
+  { const t = await mk((u, q) => q.includes('is_in') ? Object.assign(json([course, { type: 'sep', id: 1 }, course]), { delay: 14000 }) : good(u, q));
+    const t0 = Date.now(); await t.pg.click('text=Find my course');
+    await t.pg.waitForSelector('text=Still checking which course', { timeout: 12000 }).catch(() => {});
+    const early = (await t.pg.textContent('#app')).replace(/\s+/g, ' ');
+    ok('slow map servers: quick list from place search after a few seconds', /Maple Hollow/.test(early) && /Still checking/.test(early) && Date.now() - t0 < 12000, (Date.now() - t0) + 'ms ' + early.slice(0, 200));
+    await t.pg.waitForSelector('text=Start round', { timeout: 60000 }).catch(() => {});
+    ok('...then the full answer arrives and picks the course you\'re on', /Start round/.test(await t.pg.textContent('#app')) && /Maple Hollow/.test(await t.pg.textContent('h1')), await t.pg.textContent('#app'));
+    ok('...no page errors', !t.errs.length, t.errs.join('|')); await t.ctx.close(); }
+  // 9. unnamed outlines: scraps and pieces of named courses hidden, real unnamed courses labelled with their street
+  { const bb = (la, lo, h, w) => ({ minlat: la, maxlat: la + h, minlon: lo, maxlon: lo + w });
+    const els = [
+      { type: 'way', id: 1, tags: { leisure: 'golf_course', name: 'Oak Ridge' }, bounds: bb(40.01, -75.29, 0.01, 0.012) },
+      { type: 'way', id: 2, tags: { leisure: 'golf_course' }, bounds: bb(40.012, -75.288, 0.002, 0.002) }, // inside Oak Ridge
+      { type: 'way', id: 3, tags: { leisure: 'golf_course' }, bounds: bb(39.98, -75.32, 0.0004, 0.0004) }, // 45 m scrap
+      { type: 'way', id: 4, tags: { leisure: 'golf_course' }, bounds: bb(39.97, -75.27, 0.008, 0.009) }, // a real unnamed course
+      { type: 'way', id: 5, tags: { leisure: 'golf_course', name: 'Tee Time Driving Range' }, bounds: bb(39.99, -75.31, 0.003, 0.002) },
+      { type: 'way', id: 6, tags: { leisure: 'golf_course', official_name: 'Pine Valley Golf Club' }, bounds: bb(40.03, -75.33, 0.01, 0.01) },
+      { type: 'sep', id: 1 }];
+    const nom = [{ category: 'leisure', type: 'golf_course', name: '', osm_type: 'way', osm_id: 4, lat: '39.974', lon: '-75.265', boundingbox: ['39.97', '39.978', '-75.27', '-75.261'], address: { road: 'Mill Road', town: 'Springfield' } }];
+    const t = await mk((u, q) => json(els), nom); const txt = await find(t.pg);
+    ok('unnamed: named courses listed, alternative name tags used', /Oak Ridge/.test(txt) && /Pine Valley Golf Club/.test(txt), txt);
+    ok('...scraps, pieces inside a named course and driving ranges hidden', (txt.match(/Unnamed/g) || []).length === 1 && !/Driving Range/.test(txt), txt);
+    ok('...a real unnamed course is labelled with its street', /Unnamed golf course near Mill Road, Springfield/.test(txt), txt);
+    ok('...never "(no name on map)"', !/no name on map/.test(txt)); await t.ctx.close(); }
+  // 10. the place-search list (map servers down) gets the same tidying
+  { const nom = [
+      { category: 'leisure', type: 'golf_course', name: 'Oak Ridge', osm_type: 'way', osm_id: 1, lat: '40.015', lon: '-75.284', boundingbox: ['40.01', '40.02', '-75.29', '-75.278'] },
+      { category: 'leisure', type: 'golf_course', name: '', osm_type: 'way', osm_id: 3, lat: '39.98', lon: '-75.32', boundingbox: ['39.98', '39.9804', '-75.32', '-75.3196'], address: { road: 'Lansdowne Avenue' } },
+      { category: 'leisure', type: 'golf_course', name: '', osm_type: 'way', osm_id: 4, lat: '39.974', lon: '-75.265', boundingbox: ['39.97', '39.978', '-75.27', '-75.261'], address: { road: 'Mill Road', town: 'Springfield' } }];
+    const t = await mk(() => ({ body: ERRPAGE, type: 'text/html' }), nom); const txt = await find(t.pg);
+    ok('place-search list: tiny unnamed scrap hidden, real one labelled', /Oak Ridge/.test(txt) && !/Lansdowne/.test(txt) && /near Mill Road, Springfield/.test(txt), txt); await t.ctx.close(); }
   console.log(fails ? 'SOME FAILED' : 'ALL PASSED'); await br.close();
 })();

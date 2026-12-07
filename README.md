@@ -6,7 +6,8 @@
 
 A phone app (installable web app) for keeping score with your group. Open it on the course and it:
 
-- **Finds the course you're on** from your phone's GPS and loads the scorecard (holes, pars, stroke index, yardages per tee) from OpenStreetMap.
+- **Finds the course you're on** from your phone's GPS and loads the scorecard (holes, pars, stroke index, yardages per tee) from OpenStreetMap. If OpenStreetMap's map servers are slow, a quick list of nearby courses appears within a few seconds while the app keeps checking which one you're standing on. Small unnamed scraps on the map (practice greens, driving ranges, pieces of a course drawn separately) are left out; a real course with no name on the map shows as *Unnamed golf course near* its street.
+- **Photograph a scorecard**: if the course isn't on the map (or its pars are missing), tap **📷 Photograph a scorecard** on *Pick your course*, or **📷 Fill in from a photo of the scorecard** under *Edit scorecard*. Claude reads the holes, pars, handicaps, yardages for every tee, and the course rating and slope; you check the numbers and tap **Save scorecard**. Needs the shared Google Sheet with an Anthropic key (a few cents a photo); only the admin or scorer can do it.
 - **Knows which hole you're on.** Walk onto the next tee and it moves there by itself once everyone's score for the hole is in; otherwise it offers "You're on hole 7 · Go".
 - **Keeps score for up to 6 players** with one tap per hole, with running totals, Out / In / Total, net and Stableford. Pick your regulars (most frequent first) with one tap at setup.
 - **Strokes off the low man**: strokes fill in automatically from the handicaps, with everyone playing off the lowest (a 7 against a 5 gets 2 strokes, on the hole-handicap 1 and 2 holes). Over 9 holes everyone gets half as many. Plus handicaps work: type `+2` (or `-2`). Type over any number to change it, or clear the box to go back to automatic; change them mid-round from the scorecard.
@@ -57,7 +58,7 @@ One person keeps score; when the round is saved it uploads, and everyone's app p
 
 ## If a course is missing or wrong
 
-Course data comes from [OpenStreetMap](https://www.openstreetmap.org), so coverage varies. Tap **Edit scorecard** to fix pars, stroke index, yardages, and to enter the **course rating and slope** (printed on the scorecard) — they make the handicaps accurate. Edits are saved and shared with your group.
+Course data comes from [OpenStreetMap](https://www.openstreetmap.org), so coverage varies. Tap **Edit scorecard** to fix pars, stroke index, yardages (or tap **📷 Fill in from a photo of the scorecard** and check what it read), and to enter the **course rating and slope** (printed on the scorecard) — they make the handicaps accurate. Edits are saved and shared with your group.
 
 ## Files
 

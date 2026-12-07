@@ -16,13 +16,14 @@ async function getJSON(url, opts = {}, ms = 35000) {
 // (answering with an error page). Try each in turn, and go round once more if they all failed quickly.
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 const MAP_DOWN = "OpenStreetMap's course map servers aren't answering right now. They're run by volunteers and sometimes go down. Try again in a few minutes, or search by name.";
-async function overpass(q, onRetry) {
+async function overpass(q, onRetry, budget = 60000) {
   const t0 = Date.now(), broken = new Set();
   for (let pass = 0; pass < 2; pass++) {
     for (const u of OVERPASS) {
-      if (broken.has(u) || Date.now() - t0 > 60000) continue;
+      const left = budget - (Date.now() - t0);
+      if (broken.has(u) || left < 3000) continue;
       try {
-        const j = await getJSON(u, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) }, 25000);
+        const j = await getJSON(u, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) }, Math.min(25000, left));
         // a timed-out or overloaded query still answers 200, with a remark and no data: that's not "nothing here"
         if (!j || !Array.isArray(j.elements) || (j.remark && /error|timed out|runtime|out of memory/i.test(j.remark))) throw new Error('busy');
         return j;
@@ -46,40 +47,73 @@ function locate() {
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
   });
 }
-// When the map servers are down: OpenStreetMap's place search (a separate service) still lists the courses around you.
+// A course's name, from whichever name tag the mapper filled in.
+function courseName(t) {
+  t = t || {};
+  return String(t.name || t['name:en'] || t.official_name || t.alt_name || t.short_name || t.brand || t.operator || '').trim();
+}
+// Size of a map outline in metres (its longer side), from a south, north, west, east box.
+function boxSize(s, n, w, e) {
+  if (![s, n, w, e].every(isFinite)) return null;
+  const mid = (s + n) / 2;
+  return Math.max(dist([s, w], [n, w]), dist([mid, w], [mid, e]));
+}
+const isRange = n => /driving range|practice/i.test(n || '') && !/golf (course|club)|country club/i.test(n || '');
+// Unnamed outlines are mostly scraps: a practice green, a driving range, or a piece of a course drawn separately.
+// Keep an unnamed one only if it's big enough to be a course and isn't sitting inside a named one, or you're standing on it.
+function tidyCourses(list) {
+  const named = list.filter(c => c.name && c.box), pad = 0.002;
+  const inNamed = c => named.some(o => c.lat >= o.box[0] - pad && c.lat <= o.box[1] + pad && c.lon >= o.box[2] - pad && c.lon <= o.box[3] + pad);
+  return list.filter(c => c.inside || (c.name ? !c.range : (c.size == null || c.size >= 300) && !inNamed(c)))
+    .map(c => c.name ? c : Object.assign(c, { name: c.near ? 'Unnamed golf course near ' + c.near : 'Unnamed golf course', unnamed: true }));
+}
+// OpenStreetMap's place search (a separate service from the map servers): a quick list of the courses around you.
 async function nearbyByName(lat, lon) {
   const dy = 0.09, dx = dy / Math.max(0.2, Math.cos(lat * Math.PI / 180)); // about 10 km each way
-  const rs = await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=25&q=golf%20course&bounded=1&viewbox=' + [lon - dx, lat + dy, lon + dx, lat - dy].map(v => v.toFixed(4)).join(','));
+  const rs = await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=40&addressdetails=1&q=golf%20course&bounded=1&viewbox=' + [lon - dx, lat + dy, lon + dx, lat - dy].map(v => v.toFixed(4)).join(','), {}, 15000);
   if (!Array.isArray(rs)) throw new Error('bad answer');
-  return rs.filter(r => r.type === 'golf_course' || (r.category === 'leisure' && /golf/.test(r.type)))
-    .map(r => ({ id: r.osm_type + '/' + r.osm_id, name: r.name || 'Golf course (no name on map)', lat: +r.lat, lon: +r.lon }))
+  const list = rs.filter(r => r && (r.type === 'golf_course' || (r.category === 'leisure' && /golf/.test(r.type))))
+    .map(r => {
+      const b = (r.boundingbox || []).map(Number), box = b.length === 4 && b.every(isFinite) ? b : null, a = r.address || {}, name = String(r.name || '').trim();
+      return { id: r.osm_type + '/' + r.osm_id, name, lat: +r.lat, lon: +r.lon, box, size: box ? boxSize(...box) : null,
+        near: [a.road, a.village || a.town || a.suburb || a.city].filter(Boolean).join(', '), range: isRange(name) };
+    })
     .filter(c => /^(way|relation)\/\d+$/.test(c.id) && isFinite(c.lat) && isFinite(c.lon))
     .map(c => Object.assign(c, { d: dist([lat, lon], [c.lat, c.lon]), inside: false }))
-    .filter(c => c.d <= 10000).sort((a, b) => a.d - b.d);
+    .filter(c => c.d <= 10000);
+  return tidyCourses(list).sort((a, b) => a.d - b.d);
 }
-async function nearby(lat, lon, onRetry) {
+// The map servers know which course you're standing on. budget: how long to keep trying them.
+async function nearby(lat, lon, onRetry, budget = 45000) {
   const q = `[out:json][timeout:25];
 is_in(${lat},${lon})->.a;
 area.a["leisure"="golf_course"]->.in;
 (way(pivot.in);relation(pivot.in);)->.inside;
 (way["leisure"="golf_course"](around:10000,${lat},${lon});relation["leisure"="golf_course"](around:10000,${lat},${lon}););
-out tags center;
+out tags bb;
 make sep;
 out;
-.inside out tags center;`;
-  let j;
-  try { j = await overpass(q, onRetry); }
-  catch (e) { if (!e.mapDown) throw e; const list = await nearbyByName(lat, lon).catch(() => { throw e; }); list.fallback = true; return list; }
+.inside out tags bb;`;
+  const j = await overpass(q, onRetry, budget);
   const list = new Map(), inside = new Set(); let after = false;
   for (const e of j.elements || []) {
     if (e.type === 'sep') { after = true; continue; }
     const id = e.type + '/' + e.id;
     if (after) inside.add(id);
-    if (!list.has(id) && e.tags) list.set(id, { id, name: e.tags.name || 'Golf course (no name on map)', lat: e.center && e.center.lat, lon: e.center && e.center.lon });
+    if (list.has(id) || !e.tags) continue;
+    const b = e.bounds, box = b && [b.minlat, b.maxlat, b.minlon, b.maxlon].every(isFinite) ? [b.minlat, b.maxlat, b.minlon, b.maxlon] : null;
+    const cen = e.center || (box ? { lat: (box[0] + box[1]) / 2, lon: (box[2] + box[3]) / 2 } : null), t = e.tags, name = courseName(t);
+    list.set(id, { id, name, lat: cen ? cen.lat : null, lon: cen ? cen.lon : null, box, size: box ? boxSize(...box) : null,
+      near: [t['addr:street'], t['addr:city']].filter(Boolean).join(', '), range: t.golf === 'driving_range' || isRange(name) });
   }
-  return [...list.values()]
-    .map(c => Object.assign(c, { d: c.lat != null ? dist([lat, lon], [c.lat, c.lon]) : 1e9, inside: inside.has(c.id) }))
-    .sort((a, b) => (b.inside - a.inside) || a.d - b.d);
+  const all = [...list.values()].map(c => Object.assign(c, { d: c.lat != null ? dist([lat, lon], [c.lat, c.lon]) : 1e9, inside: inside.has(c.id) }));
+  return tidyCourses(all).sort((a, b) => (b.inside - a.inside) || a.d - b.d);
+}
+// An unnamed course from the map servers: borrow the place search's street name for it, if it found the same outline.
+function nameFrom(list, other) {
+  const by = new Map((other || []).map(c => [c.id, c]));
+  list.forEach(c => { const o = by.get(c.id); if (c.unnamed && o && o.near) c.name = 'Unnamed golf course near ' + o.near; });
+  return list;
 }
 async function searchCourses(q) {
   const base = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=25&q=';
@@ -127,7 +161,7 @@ function buildCourse(stub, els) {
       const v = parseFloat(t[k]); if (!(v > 0)) continue;
       // OSM says metres, but many courses are mapped in yards: trust whichever is closer to the drawn hole
       const isYd = /y/i.test(t[k]) || (!/\dm|\sm\b|metre|meter/i.test(t[k]) && lenM > 0 && Math.abs(v - lenM * YD) < Math.abs(v - lenM));
-      m[(mm[1] || 'default').toLowerCase()] = Math.round(isYd ? v / YD : v);
+      m[(mm[1] || 'default').toLowerCase()] = isYd ? Math.round(v / YD * 10) / 10 : Math.round(v);
     }
     const par = parseInt(t.par || t['golf:par'], 10), hcp = parseInt(t.handicap || t.hcp, 10);
     return { n: /^\d+$/.test(String(t.ref || '').trim()) ? parseInt(t.ref, 10) : 0, par: par >= 3 && par <= 6 ? par : null, hcp: hcp >= 1 && hcp <= 36 ? hcp : null, m, lenM: Math.round(lenM), geom, green };
@@ -151,3 +185,61 @@ function buildCourse(stub, els) {
   return { id: stub.id, name: (ce && ce.tags.name) || stub.name || 'Golf course', holes, tees, mapped: byN.size, missing, lat: stub.lat, lon: stub.lon, fetched: Date.now() };
 }
 const holeLen = (h, tee) => (h.m && (h.m[tee] || h.m.default || Object.values(h.m)[0])) || h.lenM || null;
+/* ---------- scorecard from a photo ---------- */
+// What Claude read off the card, checked: holes with sensible pars, lengths per tee (stored in metres), ratings that make sense.
+function cleanCard(card) {
+  if (!card || typeof card !== 'object' || !Array.isArray(card.holes)) return null;
+  const yd = card.units !== 'metres', seen = new Set();
+  const tees = (Array.isArray(card.tees) ? card.tees : []).slice(0, 8).map((t, i) => {
+    let key = (String((t && t.name) || '').replace(/\s+/g, ' ').trim().slice(0, 20) || (i ? 'tee ' + (i + 1) : 'default')).toLowerCase();
+    if (seen.has(key) || badId(key)) key = 'tee ' + (i + 1);
+    seen.add(key);
+    const cr = Number(t && t.rating), sl = Number(t && t.slope);
+    return { key, rating: cr > 25 && cr < 90 && sl >= 55 && sl <= 155 ? { cr: Math.round(cr * 10) / 10, slope: Math.round(sl) } : null };
+  });
+  const holes = new Map();
+  for (const h of card.holes.slice(0, 36)) {
+    const n = Math.round(Number(h && h.n)), par = Math.round(Number(h && h.par)), hcp = Math.round(Number(h && h.hcp));
+    if (!(n >= 1 && n <= 36) || holes.has(n) || !(par >= 3 && par <= 6)) continue;
+    const m = {};
+    (Array.isArray(h.lengths) ? h.lengths : []).forEach((v, i) => { v = Number(v); if (tees[i] && v >= 40 && v < 1000) m[tees[i].key] = yd ? Math.round(v / YD * 10) / 10 : Math.round(v); });
+    holes.set(n, { par, hcp: hcp >= 1 && hcp <= 36 ? hcp : null, m });
+  }
+  return holes.size ? { name: String(card.name || '').replace(/\s+/g, ' ').trim().slice(0, 80), tees, holes } : null;
+}
+// A copy of the course with the card's numbers put in. Nothing is saved until Save scorecard.
+// fixed: keep the number of holes (during a round, or when the map already has the holes).
+function applyCard(c, k, fixed) {
+  const d = JSON.parse(JSON.stringify(c));
+  if (k.name && (d.manual || d.blank || d.unnamed || /^(My course|Unnamed golf course|Golf course \(no name)/.test(d.name || ''))) d.name = k.name;
+  if (!fixed && (d.manual || d.blank || !d.mapped)) {
+    const max = Math.max(...k.holes.keys()), count = max > 18 ? max : max > 9 ? 18 : 9;
+    d.holes = Array.from({ length: count }, (_, i) => d.holes.find(h => h.n === i + 1) || { n: i + 1, par: 4, hcp: null, m: {}, lenM: 0 });
+  }
+  let filled = 0;
+  d.holes.forEach(h => {
+    const kh = k.holes.get(h.n); if (!kh) return;
+    filled++; h.par = kh.par; if (kh.hcp) h.hcp = kh.hcp; h.m = Object.assign({}, h.m, kh.m);
+  });
+  d.tees = [...new Set([...k.tees.map(t => t.key), ...(d.tees || [])])].filter(t => d.holes.some(h => h.m && h.m[t]));
+  d.rating = Object.assign({}, d.rating);
+  k.tees.forEach(t => { if (t.rating) d.rating[t.key] = t.rating; });
+  d.missing = 0; d.scanned = true;
+  return { course: d, filled };
+}
+// Phone photos are huge: shrink to at most 2000 pixels on the long side, as a JPEG.
+function shrinkPhoto(file, max = 2000) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      try {
+        const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(im.naturalWidth * k)); cv.height = Math.max(1, Math.round(im.naturalHeight * k));
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+        res(cv.toDataURL('image/jpeg', 0.85).split(',')[1]);
+      } catch (e) { rej(new Error("the phone couldn't shrink that picture")); } finally { URL.revokeObjectURL(url); }
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error("that file isn't a picture this phone can open")); };
+    im.src = url;
+  });
+}

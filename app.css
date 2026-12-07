@@ -310,3 +310,4 @@ html.sun .facts span{font-size:34px}
 html.sun .dist{background:#000}
 html.sun .dist b{font-size:54px}
 html.sun table.card td,html.sun table.card th{font-size:16px}
+.small .spin{width:12px;height:12px;border-width:2px;vertical-align:-1px;margin-right:6px}

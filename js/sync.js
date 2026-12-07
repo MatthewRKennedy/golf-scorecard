@@ -140,7 +140,7 @@ const SETUP_STEPS = `<p class="mute small">Every screen explained, with what to 
 function roastKeysForm() {
   const k = S.sync.recapKeys || {}, st = on => on ? '<b>saved</b>' : 'not set';
   return `<p class="mute small">The roast after each round is written by Claude and read aloud by an ElevenLabs voice. Each key is saved in your Google Sheet's script, never on the phones. Without them you get the built-in joke book and the phone's own voice.</p>
-<form id="keysf"><label class="f" for="ak">Anthropic API key (${st(k.claude)}): from <b>console.anthropic.com</b> → API keys. About 3¢ a roast.</label><input type="password" id="ak" autocomplete="off" placeholder="${k.claude ? 'Leave blank to keep the saved key' : 'sk-ant-…'}" style="margin-bottom:10px">
+<form id="keysf"><label class="f" for="ak">Anthropic API key (${st(k.claude)}): from <b>console.anthropic.com</b> → API keys. About 3¢ a roast. Also reads photos of scorecards (a few cents each).</label><input type="password" id="ak" autocomplete="off" placeholder="${k.claude ? 'Leave blank to keep the saved key' : 'sk-ant-…'}" style="margin-bottom:10px">
 <label class="f" for="ek">ElevenLabs API key (${st(k.voice)}): from <b>elevenlabs.io</b> → Developers → API keys. The free plan covers a few roasts a month.</label><input type="password" id="ek" autocomplete="off" placeholder="${k.voice ? 'Leave blank to keep the saved key' : 'Paste the key'}" style="margin-bottom:10px">
 <div class="row"><button class="btn pri">Save keys</button>${k.claude || k.voice ? '<button class="btn danger" type="button" data-a="clearkeys">Remove both</button>' : ''}</div></form>`;
 }

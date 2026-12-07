@@ -201,8 +201,8 @@ async function audit(pg, screen) {
 
   console.log('STEP 10 9 holes, two players, manual scorecard', new Date().toISOString().slice(11,19));
   const { page: pm } = await mk({}, true); // somewhere with no course on the map
-  await pm.goto(BASE); await pm.click('text=Find my course'); await pm.waitForSelector('text=Enter a scorecard by hand', { timeout: 15000 });
-  await pm.click('text=Enter a scorecard by hand'); await pm.waitForSelector('#ef');
+  await pm.goto(BASE); await pm.click('text=Find my course'); await pm.waitForSelector('text=Type in a scorecard', { timeout: 15000 });
+  await pm.click('text=Type in a scorecard'); await pm.waitForSelector('#ef');
   await audit(pm, '20 manual scorecard');
   await pm.click('[data-a="nholes"][data-v="9"]'); await pm.fill('#cn', 'Pitch & Putt <b>9</b>');
   for (let i = 0; i < 9; i++) { await pm.fill(`[name="par${i}"]`, String([4, 3, 5, 4, 3, 4, 4, 5, 3][i])); await pm.fill(`[name="hcp${i}"]`, String([5, 9, 1, 3, 8, 2, 6, 4, 7][i])); }

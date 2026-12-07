@@ -1,6 +1,6 @@
 # Golf Scorecard: notes for Claude
 
-A phone web app (PWA) for a group of golf buddies: GPS course and hole finding, scoring for up to 6, skins, nassau, closest to the pin, settle-up, WHS handicaps, stats, a shared Google Sheet history, and explicit AI roasts. The owner plays on a Samsung Galaxy S Ultra (Chrome) and is not a developer: explain things in plain language, give click-by-click steps, and test before reporting.
+A phone web app (PWA) for a group of golf buddies: GPS course and hole finding, scoring for up to 6, skins, nassau, closest to the pin, settle-up, WHS handicaps, stats, a shared Google Sheet history, reading scorecard photos with Claude (via the Sheet script's `scancard` action), and explicit AI roasts. The owner plays on a Samsung Galaxy S Ultra (Chrome) and is not a developer: explain things in plain language, give click-by-click steps, and test before reporting.
 
 ## Where it lives
 - Live app: GitHub Pages, **https://matthewrkennedy.github.io/golf-scorecard/**, served from the branch **`claude/golf-scoring-app-klss73`** (folder `/`). Pushing to that branch updates the live app within minutes; phones pick up the new version on their next open.
@@ -21,7 +21,7 @@ A phone web app (PWA) for a group of golf buddies: GPS course and hole finding, 
 - Duplicate globals: `grep -hoE "^(const|let|function|async function) [A-Za-z0-9_$]+" js/*.js | awk '{print $NF}' | sort | uniq -d` (must print nothing).
 - `tests/perf.js 400` times every screen with 400 rounds. `tests/monkey.js <actions> <seeds>` is a random-tap run. Screenshots go to `tests/out/` (not committed).
 - When adding a feature, add a test file for it to `tests/` and to `run-all.sh`.
-- `node tests/live.js` checks course lookup against the real OpenStreetMap servers (Overpass for maps, Nominatim for place search). The owner's cloud environment **golf-scorecard** allows those hosts; the Default environment doesn't. Overpass servers are volunteer-run and often down or overloaded: `js/osm.js` tries several, skips ones answering with error pages, falls back to Nominatim for the nearby list, and gives a blank card if a course's map can't load. The main server (overpass-api.de) refuses connections from the cloud sandbox, so live runs here only exercise the mirrors.
+- `node tests/live.js` checks course lookup against the real OpenStreetMap servers (Overpass for maps, Nominatim for place search). The owner's cloud environment **golf-scorecard** allows those hosts; the Default environment doesn't. Overpass servers are volunteer-run and often down or overloaded: `js/osm.js` tries several, skips ones answering with error pages, asks Nominatim for the nearby list at the same time (shown after 6 seconds if Overpass hasn't answered, replaced when it does), hides small unnamed outlines, and gives a blank card if a course's map can't load. The main server (overpass-api.de) refuses connections from the cloud sandbox, so live runs here only exercise the mirrors.
 
 ## Known gaps (not fixed, owner informed)
 Group passphrase has no guess limit; 27-hole courses numbered 1–9 per nine can mix holes; every sync downloads the whole history; a phone holds roughly 900–1,500 rounds; Back doesn't step back a hole; on iPhones roast audio may need a second tap; a hole roast being written at the moment the app is closed is lost.

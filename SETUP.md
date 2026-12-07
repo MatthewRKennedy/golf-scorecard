@@ -172,9 +172,9 @@ What the messages mean if it doesn't connect:
 
 Now do **Part 5** to send the invite link to your group.
 
-### 4l. Optional: AI-written roasts in a realistic voice
+### 4l. Optional: AI-written roasts in a realistic voice, and reading scorecard photos
 
-Without these, the roasts come from the app's built-in joke book and are read by the phone's own voice. With them, Claude writes a fresh roast every round and ElevenLabs voices it.
+Without these, the roasts come from the app's built-in joke book and are read by the phone's own voice. With them, Claude writes a fresh roast every round and ElevenLabs voices it. The Anthropic key also lets the app **read a photo of a scorecard** when a course isn't on the map (a few cents a photo).
 
 **Anthropic key (writes the roasts, about 3¢ a roast):**
 1. Go to **console.anthropic.com** and sign up or sign in.
@@ -243,7 +243,10 @@ If you or anyone installed the app from `https://matthewrkennedy.github.io/TestR
 
 - **The site shows 404:** Pages takes a few minutes after Part 2. Check **Settings → Pages** shows the branch `claude/golf-scoring-app-klss73` and folder `/ (root)`, and that the address ends in `/golf-scorecard/` (lowercase, with the slash).
 - **No "Install" option in Chrome:** make sure the address starts with `https://`, reload once, then try **⋮ → Add to home screen** again.
-- **"The course map servers aren't answering" or a list that says it comes from place search:** OpenStreetMap's map servers are run by volunteers and are sometimes down or overloaded. The app tries several, then lists nearby courses from OpenStreetMap's place search instead. Pick your course: if its hole map still won't load you get a blank scorecard (all par 4) to fix with **Edit pars** as you play, and the map is tried again next time. Courses you've played before always load from the phone.
+- **"The course map servers aren't answering" or a list that says it comes from place search:** OpenStreetMap's map servers are run by volunteers and are sometimes down or overloaded. The app tries several, then lists nearby courses from OpenStreetMap's place search instead. Pick your course: if its hole map still won't load you get a blank scorecard (all par 4). Tap **Edit scorecard → 📷 Fill in from a photo of the scorecard** and photograph the card, or fix the pars with **Edit pars** as you play. The map is tried again next time. Courses you've played before always load from the phone.
+- **"Still checking which course you're standing on":** the map servers are slow, so the app shows a quick list first. Tap your course if you see it, or wait: when the full answer comes in, the list updates and, if you're standing on a course, it's picked for you.
+- **A course shows as "Unnamed golf course near …":** whoever drew it on OpenStreetMap didn't give it a name. Pick it if it's yours, and type the name under **Edit scorecard** (or photograph the scorecard, which fills the name in too).
+- **Photographing a scorecard:** lay the card flat in good light and fill the picture with it, both nines if they're on the same side. It takes about half a minute. Always check the numbers before tapping **Save scorecard**: the AI can misread a smudge. If it says *"Your Google Sheet script is out of date"*, update the script (see *Updating the script later*). If it says it needs a key, do step 4l.
 - **It can't find the course:** check location is allowed (Android **Settings → Apps → Chrome → Permissions → Location → Allow only while using the app**), or search the course by name from the start screen.
 - **"Not synced: wrong group passphrase":** the passphrase was changed; ask the admin for a new invite link.
 - **"Update the Google Sheet script to the latest version":** do *Updating the script later* in Part 4.

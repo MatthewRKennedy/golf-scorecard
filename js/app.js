@@ -115,6 +115,11 @@ addEventListener('hashchange', route);
 /* ---------- views ---------- */
 const OSM = '<p class="foot">Course maps and scorecards from <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>. Missing or wrong pars? Fix them in the app with Edit; they\'re saved for next time.</p>';
 const F = { status: 'idle', list: [], msg: '', at: 0, q: '', res: null, rmsg: '' };
+// A scorecard read from a photo, waiting on the Edit scorecard screen to be checked and saved.
+const SCAN = { cid: null, draft: null };
+const CAM = '<input type="file" id="camf" accept="image/*" hidden>';
+const editCid = () => S.round ? S.round.courseId : S.setup && S.setup.courseId;
+const editCourse = () => { const cid = editCid(); return SCAN.cid === cid && SCAN.draft ? SCAN.draft : S.courses[cid]; };
 
 const views = {
   home() {
@@ -154,7 +159,7 @@ ${installEvt ? '<button class="btn dark big" data-a="install" style="margin-bott
     app.innerHTML = `<div class="wrap"><h1>Pick your course</h1><section id="near"></section>
 <form class="search" id="sf"><input type="search" id="q" placeholder="Course name or town" value="${esc(F.q)}" aria-label="Search courses" enterkeyhint="search"><button class="btn dark">Search</button></form>
 <section id="sres"></section>
-<button class="btn ghost" data-a="manual" style="width:100%">Enter a scorecard by hand</button>${OSM}</div>`;
+<div class="row"><button class="btn ghost" data-a="scan">📷 Photograph a scorecard</button><button class="btn ghost" data-a="manual">Type in a scorecard</button></div>${CAM}${OSM}</div>`;
     renderNear(); renderRes();
     if (F.status === 'idle' || F.status === 'error' || Date.now() - F.at > 120000) locateNear();
   },
@@ -168,7 +173,7 @@ ${installEvt ? '<button class="btn dark big" data-a="install" style="margin-bott
     const idx = spanIdx(c, su.span);
     const par = idx.reduce((s, i) => s + c.holes[i].par, 0);
     const len = idx.reduce((s, i) => s + (holeLen(c.holes[i], su.tee) || 0), 0);
-    const note = c.manual ? 'Scorecard entered by hand.' : c.edited ? 'Scorecard from the map, with your edits.' :
+    const note = c.scanned ? 'Scorecard read from your photo of the card.' : c.manual ? 'Scorecard entered by hand.' : c.edited ? 'Scorecard from the map, with your edits.' :
       c.mapped === 0 ? 'This course has no hole data on the map yet. Pars are set to 4; tap Edit scorecard to fix them once and they\'ll be remembered.' :
       (c.missing ? `Map data is missing ${c.missing} hole${c.missing > 1 ? 's' : ''} (set to par 4). Check them with Edit scorecard.` : `Scorecard loaded from the map: ${c.mapped} holes.`)
       + (c.near ? ' The holes were found near this course rather than inside its outline on the map, so check they\'re the right ones.' : '');
@@ -266,10 +271,11 @@ ${r.side ? sidePanel(r.side, 'rb') : ''}
 <button class="btn pri big" data-a="resume">Back to hole ${r.holes[r.cur].n}</button></div>`;
   },
   edit() {
-    const cid = S.round ? S.round.courseId : S.setup && S.setup.courseId, c = S.courses[cid];
+    const c = editCourse();
     if (!c) return redirect('home');
-    const tee = (S.round ? S.round.tee : S.setup.tee) || c.tees[0] || 'default';
+    const draft = c === SCAN.draft, tee = (S.round ? S.round.tee : S.setup.tee) || c.tees[0] || 'default';
     app.innerHTML = `<div class="wrap"><h1>Edit scorecard</h1><p class="mute">Changes are saved for this course on this phone${S.round ? ' and update the round you\'re playing' : ''}.</p>
+${draft ? '<p class="panel" role="status"><b>Filled in from your photo.</b> Check every number against the card (the AI can misread a smudge), then tap Save scorecard.</p>' : `<button type="button" class="btn" data-a="scan" style="width:100%;margin-bottom:14px">📷 Fill in from a photo of the scorecard</button>${CAM}`}
 <form id="ef"><label class="f" for="cn">Course name</label><input type="text" id="cn" value="${esc(c.name)}" style="margin-bottom:14px">
 ${(rt => `<div class="two"><div><label class="f" for="cr">Course rating${c.tees.length > 1 ? ' (' + esc(teeName(tee)) + ')' : ''}</label><input type="text" inputmode="decimal" id="cr" value="${esc(rt.cr || '')}" placeholder="e.g. 71.2"></div><div><label class="f" for="sl">Slope</label><input type="text" inputmode="numeric" id="sl" value="${esc(rt.slope || '')}" placeholder="e.g. 128"></div></div>
 <p class="mute small" style="margin:4px 0 14px">Printed on the scorecard for each tee. Used for handicaps; without them the app assumes rating = par and slope 113.</p>`)((c.rating && c.rating[tee]) || {})}
@@ -384,8 +390,8 @@ function renderNear() {
     el.innerHTML = `<p class="panel"><span class="spin"></span>${F.status === 'searching' ? 'Looking for golf courses around you…' : 'Getting your location…'}${F.status === 'searching' && F.slow ? '<br><span class="mute small">The map server is slow; trying another one…</span>' : ''}</p>`; return;
   }
   if (F.status === 'error') { el.innerHTML = `<div class="panel"><p>${esc(F.msg)}</p><button class="btn" data-a="relocate">Try again</button></div>`; return; }
-  if (!F.list.length) { el.innerHTML = `<div class="panel"><p>No golf courses found within 10 km of you. Search by name below.</p><button class="btn" data-a="relocate">Try again</button></div>`; return; }
-  el.innerHTML = `<h3>Near you</h3>${F.list.fallback ? '<p class="mute small">The course map servers are down right now, so this list comes from OpenStreetMap\'s place search and can\'t tell which course you\'re standing on. Pick yours: if its hole map won\'t load, you get a blank scorecard to fill in.</p>' : ''}<ul class="list">${F.list.slice(0, 12).map((c, i) => `<li><button class="item" data-a="near" data-i="${i}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${c.inside ? "You're on this course" : kmOrMi(c.d) + ' away'}</span></span>${c.inside ? '<span class="tag">Here</span>' : '<span aria-hidden="true">›</span>'}</button></li>`).join('')}</ul>
+  if (!F.list.length) { el.innerHTML = `<div class="panel"><p>No golf courses found within 10 km of you. Search by name below, or photograph the scorecard.</p><button class="btn" data-a="relocate">Try again</button></div>`; return; }
+  el.innerHTML = `<h3>Near you</h3>${F.list.fallback === 'pending' ? '<p class="mute small"><span class="spin"></span>Still checking which course you\'re standing on. Pick yours now if you see it.</p>' : F.list.fallback ? '<p class="mute small">The course map servers are down right now, so this list comes from OpenStreetMap\'s place search and can\'t tell which course you\'re standing on. Pick yours: if its hole map won\'t load, you get a blank scorecard to fill in, or photograph the scorecard.</p>' : ''}<ul class="list">${F.list.slice(0, 12).map((c, i) => `<li><button class="item" data-a="near" data-i="${i}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${c.inside ? "You're on this course" : kmOrMi(c.d) + ' away'}</span></span>${c.inside ? '<span class="tag">Here</span>' : '<span aria-hidden="true">›</span>'}</button></li>`).join('')}</ul>
 <p><button class="btn ghost" data-a="relocate">↻ Refresh location</button></p>`;
 }
 function renderRes() {
@@ -394,17 +400,32 @@ function renderRes() {
   if (F.rmsg) { el.innerHTML = `<p class="panel">${esc(F.rmsg)}</p>`; return; }
   if (!F.res) { el.innerHTML = ''; return; }
   el.innerHTML = F.res.length ? `<h3>Search results</h3><ul class="list">${F.res.map((c, i) => `<li><button class="item" data-a="res" data-i="${i}"><span class="grow"><b>${esc(c.name)}</b><span class="mute small">${esc(c.addr)}</span></span><span aria-hidden="true">›</span></button></li>`).join('')}</ul>`
-    : '<p class="panel">No golf courses matched. Try the town name, or enter the scorecard by hand.</p>';
+    : '<p class="panel">No golf courses matched. Try the town name, or photograph the scorecard.</p>';
 }
 async function locateNear() {
+  const run = F.run = (F.run || 0) + 1, mine = () => F.run === run;
   F.status = 'locating'; renderNear();
   try {
     const [la, lo] = await locate();
+    if (!mine()) return;
     F.status = 'searching'; F.slow = false; renderNear();
-    F.list = await nearby(la, lo, () => { if (!F.slow && F.status === 'searching') { F.slow = true; renderNear(); } }); F.status = 'done'; F.at = Date.now();
+    // Two lookups at once: the place search answers in a second or two; the map servers (which know the course
+    // you're standing on) can take much longer. Show the quick list after a few seconds, then swap in the full one.
+    const quick = nearbyByName(la, lo).catch(() => null);
+    const main = nearby(la, lo, () => { if (mine() && !F.slow && F.status === 'searching') { F.slow = true; renderNear(); } });
+    main.catch(() => {});
+    setTimeout(async () => {
+      const l = await quick;
+      if (mine() && F.status === 'searching' && l && l.length) { F.list = Object.assign(l, { fallback: 'pending' }); F.status = 'done'; F.at = Date.now(); renderNear(); }
+    }, 6000);
+    let list;
+    try { list = nameFrom(await main, await Promise.race([quick, new Promise(r => setTimeout(r, 1500))])); }
+    catch (e) { const l = navigator.onLine === false ? null : await quick; if (!l) throw e; list = Object.assign(l, { fallback: true }); }
+    if (!mine()) return;
+    F.list = list; F.status = 'done'; F.at = Date.now();
     const inside = F.list.filter(c => c.inside);
     if (S.autoPick && inside.length === 1 && location.hash === '#find') { S.autoPick = false; return pickCourse(inside[0]); }
-  } catch (e) { F.status = 'error'; F.msg = e.message || 'Something went wrong.'; }
+  } catch (e) { if (!mine()) return; F.status = 'error'; F.msg = e.message || 'Something went wrong.'; }
   S.autoPick = false; renderNear();
 }
 async function pickCourse(stub) {
@@ -417,7 +438,7 @@ async function pickCourse(stub) {
     catch (e) {
       if (location.hash !== from) return;
       // the map servers are down or there's no signal: play on a blank card for this course, and fetch the map next time
-      if (!c) { c = Object.assign(buildCourse(stub, []), { blank: true }); toast(`Couldn't load the map for ${stub.name || 'this course'}, so here's a blank scorecard (all par 4). Fix the pars with Edit pars; the map is tried again next time.`); }
+      if (!c) { c = Object.assign(buildCourse(stub, []), { blank: true }); toast(`Couldn't load the map for ${stub.name || 'this course'}, so here's a blank scorecard (all par 4). Fix it with Edit scorecard, where you can photograph the scorecard; the map is tried again next time.`); }
     }
     // nothing on the map yet: a blank card to fill in, and the map is asked again next time
     if (!c.mapped && !c.manual) c.nogeo = true;
@@ -532,14 +553,14 @@ const acts = {
   recent: b => { const c = S.courses[b.dataset.id]; if (c) { if (S.round) return toast('Finish your current round first'); pickCourse(c); } },
   units: b => { S.settings.units = b.dataset.v; save('settings'); route(); },
   relocate: () => locateNear(),
-  near: b => pickCourse(F.list[+b.dataset.i]),
+  near: b => { S.autoPick = false; return pickCourse(F.list[+b.dataset.i]); },
   res: b => pickCourse(F.res[+b.dataset.i]),
-  manual() {
-    const id = 'manual/' + Date.now().toString(36);
-    S.courses[id] = { id, name: 'My course', manual: true, holes: Array.from({ length: 18 }, (_, i) => ({ n: i + 1, par: 4, hcp: null, m: {}, lenM: 0 })), tees: [], mapped: 0, missing: 0 };
-    S.setup = { courseId: id, tee: '', span: '', players: S.players.map(p => ({ name: p.name, hcp: p.hcp, auto: true })), skins: Object.assign({}, S.skinPrefs), stats: !!S.settings.stats };
-    prefill(S.setup);
-    save('courses', 'setup'); go('edit');
+  manual() { newManual(); go('edit'); },
+  scan() {
+    if (!S.sync.url || !S.sync.admin) return toast('Reading a scorecard photo uses the AI through your group\'s Google Sheet: set up Shared history, sign in as admin and add an Anthropic key first. Or type the scorecard in.');
+    if (navigator.onLine === false) return toast("You're offline. Reading a scorecard photo needs a signal.");
+    const inp = document.getElementById('camf'); if (!inp) return;
+    inp.value = ''; inp.click();
   },
   span: b => { S.setup.span = b.dataset.v; autoStrokes(S.setup.players); save('setup'); views.setup(); },
   tee: b => { S.setup.tee = b.dataset.v; prefill(S.setup); save('setup'); views.setup(); },
@@ -629,15 +650,16 @@ const acts = {
     S.outbox = S.outbox.filter(x => x !== id); if (!S.delbox.includes(id)) S.delbox.push(id);
     save('rounds', 'outbox', 'delbox'); go('history'); syncNow(true);
   },
-  cancel: () => go(S.round ? 'hole' : 'setup'),
+  cancel: () => { SCAN.cid = SCAN.draft = null; go(S.round ? 'hole' : 'setup'); },
   nholes(b) {
-    const c = S.courses[S.round ? S.round.courseId : S.setup.courseId], n = +b.dataset.v;
+    const c = editCourse(), n = +b.dataset.v;
     c.holes = Array.from({ length: n }, (_, i) => c.holes[i] || { n: i + 1, par: 4, hcp: null, m: {}, lenM: 0 });
     save('courses'); views.edit();
   },
   async reload() {
     const cid = S.round ? S.round.courseId : S.setup.courseId, c = S.courses[cid];
     if (!await ask('Replace this scorecard with fresh map data? Your edits to it will be lost.', 'Reload')) return;
+    SCAN.cid = SCAN.draft = null;
     app.innerHTML = '<div class="wrap"><p class="panel"><span class="spin"></span>Reloading map data…</p></div>';
     try { const fresh = await fetchCourse(c); if (!fresh.mapped) toast('The map still has no holes for this course, so your scorecard was kept'); else { fresh.used = c.used; S.courses[cid] = fresh; save('courses'); toast('Scorecard reloaded'); } }
     catch (e) { toast(e.message || 'Could not reload'); }
@@ -651,7 +673,7 @@ async function shareTextOnly(text) {
 }
 
 // actions that change the group's data; refused on a view-only phone
-const EDIT_ACTS = new Set(['start', 'recent', 'manual', 'near', 'res', 'reopen', 'delround', 'begin', 'ragain', 'roast', 'hroast']);
+const EDIT_ACTS = new Set(['start', 'recent', 'manual', 'scan', 'near', 'res', 'reopen', 'delround', 'begin', 'ragain', 'roast', 'hroast']);
 app.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
   const f = acts[b.dataset.a]; if (!f) return;
@@ -686,7 +708,9 @@ app.addEventListener('submit', async e => {
     try { F.res = await searchCourses(q); } catch (err) { F.res = null; F.rmsg = err.message || 'Search failed'; }
     renderRes();
   } else if (e.target.id === 'ef') {
-    const cid = S.round ? S.round.courseId : S.setup.courseId, c = S.courses[cid], fd = new FormData(e.target);
+    const cid = editCid(), fd = new FormData(e.target);
+    if (SCAN.cid === cid && SCAN.draft) { S.courses[cid] = SCAN.draft; SCAN.cid = SCAN.draft = null; }
+    const c = S.courses[cid];
     const tee = (S.round ? S.round.tee : S.setup.tee) || c.tees[0] || 'default';
     c.name = document.getElementById('cn').value.trim() || c.name;
     c.holes.forEach((h, i) => {
@@ -694,13 +718,15 @@ app.addEventListener('submit', async e => {
       if (par >= 2 && par <= 7) h.par = par;
       h.hcp = hcp > 0 ? hcp : null;
       h.m = h.m || {};
-      if (len > 0) h.m[tee] = Math.round(S.settings.units === 'm' ? len : len / YD);
+      if (len > 0) h.m[tee] = S.settings.units === 'm' ? Math.round(len) : Math.round(len / YD * 10) / 10; // a tenth of a metre, so 380 yards still reads 380
     });
     if (!c.tees.length && c.holes.some(h => h.m.default)) c.tees = ['default'];
     const cr = parseFloat(document.getElementById('cr').value), sl = parseInt(document.getElementById('sl').value, 10);
     c.rating = c.rating || {};
     if (cr > 25 && cr < 90 && sl >= 55 && sl <= 155) c.rating[tee] = { cr, slope: sl }; else if (!document.getElementById('cr').value.trim()) delete c.rating[tee];
     c.edited = true; c.missing = 0; stamp(c);
+    if (S.setup && S.setup.courseId === cid && S.setup.tee && !c.tees.includes(S.setup.tee)) S.setup.tee = c.tees[0] || '';
+    if (S.setup && S.setup.courseId === cid && !S.setup.tee && c.tees.length) S.setup.tee = c.tees[0];
     if (S.round && S.round.courseId === cid) {
       S.round.courseName = c.name;
       if (S.round.holes.length === 18) S.round.rating = c.rating[tee] ? Object.assign({}, c.rating[tee]) : null;
@@ -710,6 +736,39 @@ app.addEventListener('submit', async e => {
     save('courses'); toast('Scorecard saved'); go(S.round ? 'hole' : 'setup');
   }
 });
+
+function newManual() {
+  const id = 'manual/' + Date.now().toString(36);
+  S.courses[id] = { id, name: 'My course', manual: true, holes: Array.from({ length: 18 }, (_, i) => ({ n: i + 1, par: 4, hcp: null, m: {}, lenM: 0 })), tees: [], mapped: 0, missing: 0 };
+  S.setup = { courseId: id, tee: '', span: '', players: S.players.map(p => ({ name: p.name, hcp: p.hcp, auto: true })), skins: Object.assign({}, S.skinPrefs), stats: !!S.settings.stats };
+  prefill(S.setup);
+  save('courses', 'setup');
+  return id;
+}
+// The photo goes to the group's Google Sheet script, which asks Claude to read it; the numbers come back to check and save.
+async function scanPhoto(file) {
+  const from = location.hash;
+  app.innerHTML = '<div class="wrap"><p class="panel"><span class="spin"></span>Reading the scorecard… This takes about half a minute.</p></div>';
+  let k = null, msg = '';
+  try {
+    const image = await shrinkPhoto(file);
+    const j = await sheetApi(S.sync.url, S.sync.key, { action: 'scancard', admin: S.sync.admin, image, mime: 'image/jpeg' }, 150000);
+    if (!j.card) msg = "Your Google Sheet script is out of date, so it can't read scorecards yet. Update it: Shared history → Copy the script, paste it over the old one, then Deploy → Manage deployments → Edit → New version.";
+    else if (!j.card.readable || !(k = cleanCard(j.card))) msg = "Couldn't read that scorecard" + (j.card.note ? ': ' + String(j.card.note).slice(0, 160) : '.') + ' Try again with the whole card flat, in good light, filling the picture.';
+  } catch (err) {
+    msg = err.code === 'nokey' ? 'Reading a scorecard needs an Anthropic API key: add one under Shared history → Admin.'
+      : err.code === 'viewonly' ? VIEW_ONLY : "Couldn't read the scorecard (" + err.message + ').';
+  }
+  if (location.hash !== from) { if (msg) toast(msg); return; } // they went somewhere else while it was reading
+  if (!k) { toast(msg); return route(); }
+  let cid = editCid(), fixed = !!S.round;
+  if (from === '#find' || !S.courses[cid]) { cid = newManual(); fixed = false; }
+  const r = applyCard(editCourse() || S.courses[cid], k, fixed);
+  SCAN.cid = cid; SCAN.draft = r.course;
+  toast(`Read ${r.filled} hole${r.filled === 1 ? '' : 's'}. Check them against the card, then tap Save scorecard.`);
+  if (location.hash === '#edit') views.edit(); else go('edit');
+}
+app.addEventListener('change', e => { if (e.target.id === 'camf' && e.target.files && e.target.files[0]) scanPhoto(e.target.files[0]); });
 
 let installEvt = null;
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
