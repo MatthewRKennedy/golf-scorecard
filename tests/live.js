@@ -82,6 +82,10 @@ const kindOf = (url, q) => /nominatim/.test(url) ? (/viewbox/.test(url) ? 'nomin
       await t.pg.fill('#q', 'Merion'); await t.pg.click('#sf button');
       await t.pg.waitForFunction(() => !document.querySelector('#sres .spin') && document.querySelector('#sres').innerText.trim(), null, { timeout: 40000 }).catch(() => {});
       ok('Search "Merion" (no "golf" typed): still finds the club', /Merion/.test(await t.pg.textContent('#sres')), await t.pg.textContent('#sres'));
+      // a club with several courses (Blue, Red, White), where a plain name search finds only the clubhouse
+      await t.pg.waitForTimeout(1500); await t.pg.fill('#q', 'East Potomac'); await t.pg.click('#sf button');
+      await t.pg.waitForFunction(() => document.querySelector('#sres') && !document.querySelector('#sres .spin') && document.querySelector('#sres').innerText.trim(), null, { timeout: 30000 }).catch(() => {});
+      ok('Search "East Potomac": lists the Blue Course (a club with three courses)', /East Potomac Blue/.test(await t.pg.textContent('#sres')), await t.pg.textContent('#sres'));
       await t.ctx.close(); }
 
     // ---------- 4. standing on a course: it's picked for you ----------

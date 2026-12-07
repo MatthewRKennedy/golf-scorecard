@@ -321,3 +321,9 @@ html.sun .warn{color:#6b3a00}
 .say textarea{margin-bottom:6px}
 #sayst:empty,#saymsg:empty{display:none}
 html.sun .hbtns .mic{background:#000;border-color:#000}
+/* scorecard looked up online */
+.look{margin:0 0 14px;font-size:15px}
+.look.warnp{border-color:#d9a441;background:color-mix(in srgb,#d9a441 10%,var(--card))}
+.look.ok{border-left:4px solid var(--turf2)}
+.look .row{margin:0}
+html.sun .look.warnp{background:#fff;border-color:#000}

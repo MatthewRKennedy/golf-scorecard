@@ -177,12 +177,13 @@ ${installEvt ? '<button class="btn dark big" data-a="install" style="margin-bott
     const idx = spanIdx(c, su.span);
     const par = idx.reduce((s, i) => s + c.holes[i].par, 0);
     const len = idx.reduce((s, i) => s + (holeLen(c.holes[i], su.tee) || 0), 0);
-    const note = c.scanned ? 'Scorecard read from your photo of the card.' : c.manual ? 'Scorecard entered by hand.' : c.edited ? 'Scorecard from the map, with your edits.' :
+    const note = c.found ? (LOOK[c.id] && LOOK[c.id].st === 'done' ? '' : 'Scorecard found online' + (/^from /i.test(c.found) ? ', ' + c.found.replace(/^From/, 'from').replace(/\.$/, '') : '') + '. Check it with Edit scorecard.') : c.scanned ? 'Scorecard read from your photo of the card.' : c.manual ? 'Scorecard entered by hand.' : c.edited ? 'Scorecard from the map, with your edits.' :
+      cardIncomplete(c) ? '' :
       c.mapped === 0 ? 'This course has no hole data on the map yet. Pars are set to 4; tap Edit scorecard to fix them once and they\'ll be remembered.' :
       (c.missing ? `Map data is missing ${c.missing} hole${c.missing > 1 ? 's' : ''} (set to par 4). Check them with Edit scorecard.` : `Scorecard loaded from the map: ${c.mapped} holes.`)
       + (c.near ? ' The holes were found near this course rather than inside its outline on the map, so check they\'re the right ones.' : '');
     app.innerHTML = `<div class="wrap"><p class="mute small"><a href="#find">Not this course?</a></p><h1>${esc(c.name)}</h1>
-<p><b>Par ${par}</b>${len ? ` · ${fmtLen(len)}` : ''} · ${idx.length} holes</p><p class="mute small">${esc(note)}</p>
+<p><b>Par ${par}</b>${len ? ` · ${fmtLen(len)}` : ''} · ${idx.length} holes</p>${note ? `<p class="mute small">${esc(note)}</p>` : ''}${lookPanel(c)}
 <section class="panel">
 ${spans.length > 1 ? `<label class="f">Holes</label><div class="seg" style="margin-bottom:14px">${spans.map(o => `<button data-a="span" data-v="${o.v}" aria-pressed="${o.v === su.span}">${o.l}</button>`).join('')}</div>` : ''}
 ${c.tees.length > 1 ? `<label class="f">Tees</label><div class="seg" style="margin-bottom:14px">${c.tees.map(t => `<button data-a="tee" data-v="${esc(t)}" aria-pressed="${t === su.tee}">${esc(teeName(t))}</button>`).join('')}</div>` : ''}
@@ -194,6 +195,7 @@ ${strokesTools(su.players)}${hcpHint(su)}${rosterList()}
 ${statsPanel(su)}
 ${su.players.length > 1 ? skinsPanel(su.skins) + sidePanel(su.side = su.side || Object.assign({}, S.sidePrefs), 'sb') : ''}
 ${OSM}<div class="actbar"><button class="btn" data-a="edit">Edit scorecard</button><button class="btn pri" data-a="begin">Start round</button></div></div>`;
+    autoLook(c);
   },
 
   hole() {
@@ -279,7 +281,7 @@ ${r.side ? sidePanel(r.side, 'rb') : ''}
     if (!c) return redirect('home');
     const draft = c === SCAN.draft, tee = (S.round ? S.round.tee : S.setup.tee) || c.tees[0] || 'default';
     app.innerHTML = `<div class="wrap"><h1>Edit scorecard</h1><p class="mute">Changes are saved for this course on this phone${S.round ? ' and update the round you\'re playing' : ''}.</p>
-${draft ? '<p class="panel" role="status"><b>Filled in from your photo.</b> Check every number against the card (the AI can misread a smudge), then tap Save scorecard.</p>' : `<button type="button" class="btn" data-a="scan" style="width:100%;margin-bottom:14px">📷 Fill in from a photo of the scorecard</button>${CAM}`}
+${draft ? '<p class="panel" role="status"><b>Filled in from your photo.</b> Check every number against the card (the AI can misread a smudge), then tap Save scorecard.</p>' : `<button type="button" class="btn" data-a="scan" style="width:100%;margin-bottom:14px">📷 Fill in from a photo of the scorecard</button>${CAM}${canLook() && !c.manual ? `<button type="button" class="btn" data-a="look" data-force="1" style="width:100%;margin-bottom:14px">🔎 Look up the scorecard online</button>` : ''}${LOOK[c.id] && LOOK[c.id].st === 'busy' ? '<p class="panel" role="status"><span class="spin"></span>Looking it up online…</p>' : ''}`}
 <form id="ef"><label class="f" for="cn">Course name</label><input type="text" id="cn" value="${esc(c.name)}" style="margin-bottom:14px">
 ${(rt => `<div class="two"><div><label class="f" for="cr">Course rating${c.tees.length > 1 ? ' (' + esc(teeName(tee)) + ')' : ''}</label><input type="text" inputmode="decimal" id="cr" value="${esc(rt.cr || '')}" placeholder="e.g. 71.2"></div><div><label class="f" for="sl">Slope</label><input type="text" inputmode="numeric" id="sl" value="${esc(rt.slope || '')}" placeholder="e.g. 128"></div></div>
 <p class="mute small" style="margin:4px 0 14px">Printed on the scorecard for each tee. Used for handicaps; without them the app assumes rating = par and slope 113.</p>`)((c.rating && c.rating[tee]) || {})}
@@ -442,7 +444,7 @@ async function pickCourse(stub) {
     catch (e) {
       if (location.hash !== from) return;
       // the map servers are down or there's no signal: play on a blank card for this course, and fetch the map next time
-      if (!c) { c = Object.assign(buildCourse(stub, []), { blank: true }); toast(`Couldn't load the map for ${stub.name || 'this course'}, so here's a blank scorecard (all par 4). Fix it with Edit scorecard, where you can photograph the scorecard; the map is tried again next time.`); }
+      if (!c) { c = Object.assign(buildCourse(stub, []), { blank: true }); toast(`Couldn't load the map for ${stub.name || 'this course'}, so here's a blank scorecard (all par 4) for now.`); }
     }
     // nothing on the map yet: a blank card to fill in, and the map is asked again next time
     if (!c.mapped && !c.manual) c.nogeo = true;
@@ -620,6 +622,7 @@ const acts = {
     preLeft(S.round);
   },
   say: () => sayOpen(),
+  look: b => { const cid = editCid(); if (cid) lookupCard(cid, true); },
   set: b => bump(+b.dataset.p, 's', (v, par) => v ?? par),
   inc: b => bump(+b.dataset.p, 's', (v, par) => Math.min(15, (v ?? par) + 1)),
   dec: b => bump(+b.dataset.p, 's', (v, par) => v == null ? Math.max(1, par - 1) : v <= 1 ? null : v - 1),
@@ -678,7 +681,7 @@ async function shareTextOnly(text) {
 }
 
 // actions that change the group's data; refused on a view-only phone
-const EDIT_ACTS = new Set(['start', 'recent', 'manual', 'scan', 'near', 'res', 'reopen', 'delround', 'begin', 'ragain', 'roast', 'hroast', 'say']);
+const EDIT_ACTS = new Set(['start', 'recent', 'manual', 'scan', 'near', 'res', 'reopen', 'delround', 'begin', 'ragain', 'roast', 'hroast', 'say', 'look']);
 app.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
   const f = acts[b.dataset.a]; if (!f) return;
@@ -732,15 +735,86 @@ app.addEventListener('submit', async e => {
     c.edited = true; c.missing = 0; stamp(c);
     if (S.setup && S.setup.courseId === cid && S.setup.tee && !c.tees.includes(S.setup.tee)) S.setup.tee = c.tees[0] || '';
     if (S.setup && S.setup.courseId === cid && !S.setup.tee && c.tees.length) S.setup.tee = c.tees[0];
-    if (S.round && S.round.courseId === cid) {
-      S.round.courseName = c.name;
-      if (S.round.holes.length === 18) S.round.rating = c.rating[tee] ? Object.assign({}, c.rating[tee]) : null;
-      S.round.holes.forEach(rh => { const h = c.holes.find(x => x.n === rh.n); if (h) { rh.par = h.par; rh.hcp = h.hcp; rh.len = holeLen(h, tee); } });
-      save('round');
-    }
+    roundFromCourse(c, tee);
     save('courses'); toast('Scorecard saved'); go(S.round ? 'hole' : 'setup');
   }
 });
+
+// The round being played takes a course's new pars, hole handicaps, lengths and rating.
+function roundFromCourse(c, tee) {
+  const r = S.round; if (!r || r.courseId !== c.id) return;
+  tee = tee || r.tee || c.tees[0] || 'default';
+  r.courseName = c.name;
+  if (r.holes.length === 18) r.rating = c.rating && c.rating[tee] ? Object.assign({}, c.rating[tee]) : null;
+  r.holes.forEach(rh => { const h = c.holes.find(x => x.n === rh.n); if (h) { rh.par = h.par; rh.hcp = h.hcp; rh.len = holeLen(h, tee); } });
+  stamp(r); save('round');
+}
+
+/* ---------- scorecard looked up online ---------- */
+// When the map has no pars or no hole handicaps (or the map servers are down), the Sheet script asks Claude to
+// find the course's scorecard on the web: what you'd otherwise do by hand with a screenshot.
+const LOOK = {}; // course id → { st: 'busy' | 'done' | 'fail', msg }
+const cardIncomplete = c => !!c && !c.manual && !c.edited && !c.scanned && !c.found && (c.blank || !c.mapped || c.missing > 0 || !c.holes.some(h => h.hcp));
+const canLook = () => !!(S.sync.url && S.sync.key) && canEdit() && S.noLook !== 'nokey';
+function autoLook(c) {
+  if (!cardIncomplete(c) || !canLook() || S.noLook || navigator.onLine === false || LOOK[c.id] || (c.lookTried && Date.now() - c.lookTried < 864e5)) return;
+  lookupCard(c.id, false);
+}
+function lookPanel(c) {
+  const L = LOOK[c.id];
+  if (L && L.st === 'busy') return `<div class="panel look" id="lookp" role="status"><span class="spin"></span>Looking up the scorecard for <b>${esc(c.name)}</b> online. This usually takes under a minute; carry on setting up and it fills itself in.</div>`;
+  if (L && L.st === 'done') return `<div class="panel look ok" id="lookp" role="status">✓ ${esc(L.msg)} <a href="#edit">Check it</a></div>`;
+  if (!cardIncomplete(c)) return '<div id="lookp"></div>';
+  const what = c.blank || !c.mapped ? "The map doesn't have this course's scorecard (or couldn't be reached), so every hole is par 4 and there are no hole handicaps."
+    : c.missing ? `The map is missing ${c.missing} hole${c.missing > 1 ? 's' : ''} (set to par 4) and may have no hole handicaps.` : "The map has the pars but no hole handicaps, so handicap strokes can't go on the right holes.";
+  return `<div class="panel look warnp" id="lookp"><p style="margin:0 0 10px"><b>${what}</b>${L && L.st === 'fail' ? ' ' + esc(L.msg) : ''}</p>
+<div class="row">${canLook() ? '<button class="btn" data-a="look">🔎 Look it up online</button>' : ''}<button class="btn" data-a="scan">📷 Photo of the card</button></div>${CAM}
+${canLook() ? '' : `<p class="mute small" style="margin:8px 0 0">${S.noLook === 'nokey' || (S.sync.url && S.sync.key) ? 'Looking it up online needs an Anthropic key: add one under Shared history → Admin.' : 'Looking it up online needs the shared Google Sheet (Shared history) with an Anthropic key.'} Or tap Edit scorecard and type it in.</p>`}</div>`;
+}
+// Show the lookup's progress wherever you are, without wiping what you're typing.
+function lookShow(cid) {
+  const h = location.hash;
+  if (h === '#setup' && S.setup && S.setup.courseId === cid) {
+    const el = document.getElementById('lookp'), typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && app.contains(document.activeElement);
+    if (typing && el && LOOK[cid].st !== 'done') { el.outerHTML = lookPanel(S.courses[cid]); return; }
+    // redraw with the new par, keeping your place (and the cursor in the box you're typing in)
+    const a = typing ? document.activeElement : null, d = a ? Object.assign({}, a.dataset) : null, at = a && a.selectionStart, y = window.scrollY;
+    views.setup(); window.scrollTo(0, y);
+    if (d && d.pf) { const b = app.querySelector(`[data-pf="${d.pf}"][data-i="${d.i}"]`); if (b) { b.focus({ preventScroll: true }); try { b.setSelectionRange(at, at); } catch (e) { } } }
+  } else if ((h === '#hole' || h === '#card') && S.round && S.round.courseId === cid && LOOK[cid].st === 'done') { const y = window.scrollY; route(); window.scrollTo(0, y); }
+  else if (h === '#edit' && editCid() === cid && !(SCAN.cid === cid && SCAN.draft)) { const y = window.scrollY; views.edit(); window.scrollTo(0, y); }
+}
+async function lookupCard(cid, force) {
+  const c = S.courses[cid]; if (!c || (LOOK[cid] && LOOK[cid].st === 'busy')) return;
+  c.lookTried = Date.now(); save('courses');
+  LOOK[cid] = { st: 'busy' }; lookShow(cid);
+  let k = null, msg = '', note = '';
+  try {
+    const j = await sheetApi(S.sync.url, S.sync.key, { action: 'findcard', admin: S.sync.admin, name: c.name, lat: c.lat, lon: c.lon }, 240000);
+    if (!j.card) { S.noLook = 'old'; msg = "Your Google Sheet script is out of date, so it can't look scorecards up yet. Update it: Shared history → Copy the script, paste it over the old one, then Deploy → Manage deployments → Edit → New version."; }
+    else if (!j.card.readable || !(k = cleanCard(j.card))) msg = "Couldn't find this course's scorecard online. Photograph the card instead.";
+    else note = String(j.card.note || '').slice(0, 140);
+  } catch (err) {
+    if (err.code === 'nokey') S.noLook = 'nokey';
+    msg = err.code === 'nokey' ? 'Looking a scorecard up needs an Anthropic API key: add one under Shared history → Admin.'
+      : err.code === 'viewonly' ? VIEW_ONLY : err.code === 'noname' ? 'Give the course its name first (Edit scorecard), then look it up.'
+      : `Couldn't look it up online (${err.message}). Try again, or photograph the card.`;
+  }
+  const cur = S.courses[cid];
+  if (!k || !cur) { LOOK[cid] = { st: 'fail', msg }; lookShow(cid); if (force || !['#setup', '#edit'].includes(location.hash)) toast(msg); return; }
+  if (!force && (cur.edited || cur.scanned)) { LOOK[cid] = { st: 'fail', msg: 'Found it online, but the scorecard had been filled in meanwhile, so nothing was changed.' }; return lookShow(cid); }
+  const playing = !!(S.round && S.round.courseId === cid);
+  const d = applyCard(cur, k, playing || !!cur.mapped).course;
+  delete d.scanned; d.found = note || 'found online'; d.edited = true; d.blank = false; d.missing = 0; stamp(d);
+  S.courses[cid] = d; save('courses');
+  if (S.setup && S.setup.courseId === cid && S.setup.tee && !d.tees.includes(S.setup.tee)) S.setup.tee = d.tees[0] || '';
+  if (S.setup && S.setup.courseId === cid && !S.setup.tee && d.tees.length) { S.setup.tee = d.tees[0]; save('setup'); }
+  roundFromCourse(d);
+  const par = d.holes.reduce((a, h) => a + h.par, 0), hc = d.holes.filter(h => h.hcp).length;
+  LOOK[cid] = { st: 'done', msg: `Scorecard found online: ${d.holes.length} holes, par ${par}${hc ? `, handicaps for ${hc} holes` : ', no hole handicaps'}${Object.keys(d.rating || {}).length ? ', course rating and slope' : ''}.${note ? ' ' + note.replace(/\.?$/, '.') : ''}` };
+  lookShow(cid); toast(playing ? 'Scorecard found online: your round now has the real pars and handicaps' : 'Scorecard found online');
+  if (S.sync.url) syncNow(true); // the group gets it too
+}
 
 function newManual() {
   const id = 'manual/' + Date.now().toString(36);

@@ -90,7 +90,7 @@ If that doesn't work: open **https://raw.githubusercontent.com/MatthewRKennedy/g
 
 1. Go back to the **Apps Script** tab.
 2. Click anywhere inside the code in the middle, press **Ctrl+A** (⌘A) to select the `myFunction` lines, and press **Delete**. The editor is now empty.
-3. Press **Ctrl+V** (⌘V) to paste. You should now see a long script (about 380 lines) starting with `/**` and a comment about the Golf Scorecard.
+3. Press **Ctrl+V** (⌘V) to paste. You should now see a long script (about 520 lines) starting with `/**` and a comment about the Golf Scorecard.
 
 ### 4f. Put in your passphrase and password
 
@@ -247,6 +247,7 @@ If you or anyone installed the app from `https://matthewrkennedy.github.io/TestR
 - **"Still checking which course you're standing on":** the map servers are slow, so the app shows a quick list first. Tap your course if you see it, or wait: when the full answer comes in, the list updates and, if you're standing on a course, it's picked for you.
 - **A course shows as "Unnamed golf course near …":** whoever drew it on OpenStreetMap didn't give it a name. Pick it if it's yours, and type the name under **Edit scorecard** (or photograph the scorecard, which fills the name in too).
 - **Photographing a scorecard:** lay the card flat in good light and fill the picture with it, both nines if they're on the same side. It takes about half a minute. Always check the numbers before tapping **Save scorecard**: the AI can misread a smudge. If it says *"Your Google Sheet script is out of date"*, update the script (see *Updating the script later*). If it says it needs a key, do step 4l.
+- **"The map doesn't have this course's scorecard":** the map servers were down, or whoever drew the course on OpenStreetMap didn't add the pars or hole handicaps. If your Google Sheet has an Anthropic key, the app looks the scorecard up online by itself (it says *Looking up the scorecard… online*), usually within a minute; carry on setting up or start playing, and it fills in when it arrives. Check it with **Edit scorecard** (it says which website it used). If it can't find it, tap **📷 Photo of the card**: a screenshot of the scorecard from the course's website works as well as a photo.
 - **🎤 Say it doesn't listen:** the first time, Chrome asks to use the microphone: tap **Allow**. If you said no, open Android **Settings → Apps → Chrome → Permissions → Microphone → Allow only while using the app**, and in Chrome **⋮ → Settings → Site settings → Microphone** make sure the scorecard isn't blocked. Turning speech into words needs a phone signal; with none, type in the box (or use the 🎤 on your keyboard).
 - **🎤 Say it got something wrong:** tap **Undo** once to put the whole hole back, then try again or fix it with the buttons. Say each name, then what they got: *"Matt 5, 2 putts. Doug bogey."* If two players share a first name, say the last name too.
 - **It can't find the course:** check location is allowed (Android **Settings → Apps → Chrome → Permissions → Location → Allow only while using the app**), or search the course by name from the start screen. If the phone can't get a location fix within about 45 seconds, the app says so instead of waiting forever.
