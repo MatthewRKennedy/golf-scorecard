@@ -5,7 +5,7 @@ const BASE = 'http://localhost:8765/';
   const br = await chromium.launch(), backend = makeBackend('birdies', 'eagle123'); let fails = 0;
   const ok = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n, x); if (!c) fails++; };
   const mk = async () => { const ctx = await br.newContext({ viewport: { width: 384, height: 832 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-    await ctx.route('**/fonts.**', r => r.abort());
+    await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     await ctx.route('https://script.google.com/**', r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(backend.post(r.request().postData())) }));
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message)); await pg.goto(BASE + '#sync'); await pg.waitForSelector('#app h1'); return { pg, errs }; };
   const A = await mk();

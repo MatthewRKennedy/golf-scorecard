@@ -82,7 +82,7 @@ const courseHcpRef = idx => String(Math.round(idx));
       const els = q.includes('is_in') ? [course, { type: 'sep', id: 1 }, course] : [course, ...holes, ...greens];
       await r.fulfill({ contentType: 'application/json', body: JSON.stringify({ elements: els }) });
     });
-    await ctx.route('**/fonts.**', r => r.abort());
+    await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     await ctx.route('https://script.google.com/**', async r => {
       const res = backend.post(r.request().postData());
       await r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(res) });

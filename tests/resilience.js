@@ -30,7 +30,7 @@ const SIGNIN = '<!DOCTYPE html><html><head><title>Sign in - Google Accounts</tit
       s.writeHead(200, Object.assign({ 'content-type': 'application/json' }, cors)); s.end(JSON.stringify(pending));
     }); }).listen(8767);
     const ctx = await br.newContext({ ...AND, serviceWorkers: 'block' });
-    await ctx.route('**/fonts.**', r => r.abort()); await ctx.route('https://accounts.google.com/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: SIGNIN }));
+    await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx); await ctx.route('https://accounts.google.com/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: SIGNIN }));
     await ctx.addInitScript(() => { if (!localStorage.getItem('gs.sync')) localStorage.setItem('gs.sync', JSON.stringify({ url: 'http://127.0.0.1:8767/macros/s/RESIL/exec', key: 'birdies', admin: 'eagle123', last: 0 })); });
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message));
     await pg.goto(BASE); await pg.waitForSelector('#app > *'); await pg.evaluate(() => syncNow(true));
@@ -60,7 +60,7 @@ const SIGNIN = '<!DOCTYPE html><html><head><title>Sign in - Google Accounts</tit
     await ctx.close(); srv.close(); }
 
   // ---------- 2. a full phone ----------
-  { const ctx = await br.newContext({ ...AND, serviceWorkers: 'block' }); await ctx.route('**/fonts.**', r => r.abort());
+  { const ctx = await br.newContext({ ...AND, serviceWorkers: 'block' }); await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.accept());
     await pg.goto(BASE); await pg.waitForSelector('#app > *');
     await pg.evaluate(() => { const id = newManual(); S.courses[id].holes = S.courses[id].holes.slice(0, 9); save('courses'); });
@@ -93,7 +93,7 @@ const SIGNIN = '<!DOCTYPE html><html><head><title>Sign in - Google Accounts</tit
       s.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }); s.end(fs.readFileSync(f)); });
     await new Promise(r => srv.listen(0, '127.0.0.1', r));
     const U = `http://localhost:${srv.address().port}/`, V0 = fs.readFileSync(path.join(dir, 'sw.js'), 'utf8').match(/const V = '([^']+)'/)[1];
-    const ctx = await br.newContext({ ...AND }); await ctx.route('**/fonts.**', r => r.abort());
+    const ctx = await br.newContext({ ...AND }); await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message));
     await pg.goto(U); await pg.waitForSelector('#app > *'); await pg.evaluate(() => navigator.serviceWorker.ready);
     await pg.reload(); await pg.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 10000 });

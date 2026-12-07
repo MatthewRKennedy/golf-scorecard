@@ -18,7 +18,7 @@ const CARD9 = { readable: true, name: 'Rolling Meadows GC', units: 'yards', note
   const br = await chromium.launch();
   const mk = async (sync = true) => {
     const ctx = await br.newContext({ viewport: { width: 384, height: 832 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', geolocation: { latitude: 40, longitude: -75.3 }, permissions: ['geolocation'] });
-    await ctx.route('**/fonts.**', r => r.abort());
+    await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     await ctx.route('**/api/interpreter', r => r.fulfill({ contentType: 'application/json', body: '{"elements":[{"type":"sep","id":1}]}' }));
     await ctx.route('**/nominatim.openstreetmap.org/**', r => r.fulfill({ contentType: 'application/json', body: '[]' }));
     await ctx.route('https://script.google.com/**', async r => {

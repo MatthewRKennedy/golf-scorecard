@@ -11,7 +11,7 @@ const PHILLY = { latitude: 39.985, longitude: -75.255 }, MERION = { latitude: 40
   const br = await chromium.launch();
   const mk = async (geo, map) => {
     const ctx = await br.newContext({ viewport: { width: 384, height: 832 }, isMobile: true, hasTouch: true, geolocation: geo, permissions: ['geolocation'], serviceWorkers: 'block' });
-    await ctx.route('**/fonts.**', r => r.abort());
+    await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     await ctx.route('**/api/interpreter', r => { const q = decodeURIComponent(r.request().postData() || ''); const f = map(q); r.fulfill({ status: f.status, contentType: f.contentType, body: f.body }); });
     await ctx.route('**/nominatim.openstreetmap.org/**', r => {
       const u = r.request().url();

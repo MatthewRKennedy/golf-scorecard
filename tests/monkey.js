@@ -16,7 +16,7 @@ async function run(seed) {
   backend.net.handler = (url, o) => url.includes('anthropic') ? { code: 200, text: JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Monkey roast.' }] }) } : { code: 500, text: '' };
   const br = await chromium.launch();
   const ctx = await br.newContext({ viewport: { width: 384, height: 832 }, isMobile: true, hasTouch: true, geolocation: { latitude: lat0 + 3 * mLat, longitude: lon0 + 2 * mLon }, permissions: ['geolocation'], colorScheme: seed % 2 ? 'dark' : 'light' });
-  await ctx.route('**/fonts.**', r => r.abort());
+  await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
   await ctx.route('**/api/interpreter', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ elements: decodeURIComponent(r.request().postData() || '').includes('is_in') ? [course] : [course, ...holes] }) }));
   await ctx.route('**/nominatim**', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify([{ lat: String(lat0), lon: String(lon0), display_name: 'Monkey Hills, Somewhere', osm_type: 'way', osm_id: 555, name: 'Monkey Hills' }]) }));
   await ctx.route('https://script.google.com/**', r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(backend.post(r.request().postData())) }));

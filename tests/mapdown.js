@@ -12,7 +12,7 @@ let fails = 0; const ok = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL '
   const mk = async (servers, nominatim = NOM, opts = {}) => {
     const ctx = await br.newContext(Object.assign({ viewport: { width: 384, height: 832 }, isMobile: true, hasTouch: true, geolocation: { latitude: lat0, longitude: lon0 }, permissions: ['geolocation'], serviceWorkers: 'block' }, opts.ctx || {}));
     if (opts.init) await ctx.addInitScript(opts.init);
-    const calls = []; await ctx.route('**/fonts.**', r => r.abort());
+    const calls = []; await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     await ctx.route('**/api/interpreter', async r => { const u = r.request().url(), q = decodeURIComponent(r.request().postData() || ''); calls.push(u); const a = servers(u, q, calls.length); if (a.delay) await new Promise(z => setTimeout(z, a.delay)); a.abort ? r.abort() : r.fulfill({ status: a.status || 200, contentType: a.type || 'application/json', headers: a.headers, body: a.body }); });
     await ctx.route('**/nominatim.openstreetmap.org/**', async r => {
       if (typeof nominatim === 'function') { const a = nominatim(r.request().url()); if (a.delay) await new Promise(z => setTimeout(z, a.delay)); return a.abort ? r.abort() : r.fulfill({ status: a.status || 200, contentType: a.type || 'application/json', headers: a.headers, body: a.body }); }

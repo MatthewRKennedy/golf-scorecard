@@ -16,7 +16,7 @@ let fails = 0; const ok = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL '
   const ctx = await br.newContext({ ...AND, geolocation: tee(0), permissions: ['geolocation'] });
   await ctx.route('**/api/interpreter', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ elements: decodeURIComponent(r.request().postData() || '').includes('is_in') ? [course, { type: 'sep', id: 1 }, course] : [course, ...holes] }) }));
   await ctx.route('**/nominatim**', r => r.fulfill({ contentType: 'application/json', body: '[]' }));
-  await ctx.route('**/fonts.**', r => r.abort());
+  await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
   await ctx.route('https://script.google.com/**', r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(backend.post(r.request().postData())) }));
   await ctx.addInitScript(() => { if (window.speechSynthesis) speechSynthesis.speak = u => setTimeout(() => u.onend && u.onend(), 30); });
   const errs = [], open = async (url = BASE) => { const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => { errs.push('dialog ' + d.message()); d.dismiss(); }); await p.goto(url); await p.waitForSelector('#app > *'); return p; };

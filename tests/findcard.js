@@ -35,7 +35,7 @@ const merionNoHcp = JSON.stringify(Object.assign(JSON.parse(merion.body), {})).r
   const br = await chromium.launch();
   const mk = async (o = {}) => {
     const ctx = await br.newContext({ viewport: { width: 384, height: 832 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-    await ctx.route('**/fonts.**', r => r.abort());
+    await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     await ctx.route('**/api/interpreter', r => { const q = decodeURIComponent(r.request().postData() || ''); const m = o.map && o.map(q); r.fulfill(m || { status: 200, contentType: 'text/html', body: ERRPAGE }); });
     await ctx.route('**/nominatim.openstreetmap.org/**', r => r.fulfill({ contentType: 'application/json', body: '[]' }));
     const seen = [], backend = sheet(!o.nokey);

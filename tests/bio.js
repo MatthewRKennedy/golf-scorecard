@@ -6,7 +6,7 @@ const BASE = 'http://localhost:8765/', URL = 'https://script.google.com/macros/s
   backend.net.handler = (url, o) => { if (url.includes('anthropic')) { prompts.push(JSON.parse(o.payload)); return { code: 200, text: JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'AI roast.' }] }) }; } return { code: 500, text: '' }; };
   const ok = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n, c ? '' : x); if (!c) fails++; };
   const mk = async () => { const ctx = await br.newContext({ viewport: { width: 384, height: 832 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-    await ctx.route('**/fonts.**', r => r.abort());
+    await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     await ctx.route('https://script.google.com/**', r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(backend.post(r.request().postData())) }));
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => { errs.push('dialog ' + d.message()); d.dismiss(); });
     await pg.goto(BASE); await pg.waitForSelector('#app'); return { pg, errs }; };

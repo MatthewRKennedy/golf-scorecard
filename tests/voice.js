@@ -38,7 +38,7 @@ const FAKE_SR = () => {
 (async () => {
   const br = await chromium.launch();
   const open = async (r, opts = {}) => {
-    const ctx = await br.newContext(AND); await ctx.route('**/fonts.**', x => x.abort()); await ctx.route('**/script.google.com/**', x => x.abort());
+    const ctx = await br.newContext(AND); await ctx.route('**/fonts.**', x => x.abort()); await require('./wx-stub')(ctx); await ctx.route('**/script.google.com/**', x => x.abort());
     await ctx.addInitScript(([r, sync]) => { if (!localStorage.getItem('gs.round')) { localStorage.setItem('gs.round', JSON.stringify(r)); if (sync) localStorage.setItem('gs.sync', JSON.stringify(sync)); } }, [r, opts.sync || null]);
     if (opts.sr !== false) await ctx.addInitScript(FAKE_SR);
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message));

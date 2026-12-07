@@ -8,7 +8,7 @@ const res = []; const ok = (n, c, x = '') => res.push([c ? 'PASS' : 'FAIL', n, x
   let hold = null; // lets the test pause the sheet mid-request
   const br = await chromium.launch();
   const ctx = await br.newContext({ viewport: { width: 384, height: 832 }, isMobile: true, hasTouch: true });
-  await ctx.route('**/fonts.**', r => r.abort());
+  await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
   await ctx.route('https://script.google.com/**', async r => { const body = r.request().postData(); if (hold) await hold; r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(backend.post(body)) }); });
   const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.goto(BASE); await pg.waitForSelector('text=Find my course');

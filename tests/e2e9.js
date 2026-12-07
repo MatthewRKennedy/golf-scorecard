@@ -6,7 +6,7 @@ const res = []; const ok = (n, c, x = '') => res.push([c ? 'PASS' : 'FAIL', n, x
 (async () => {
   const backend = makeBackend('birdies', 'eagle123');
   const br = await chromium.launch();
-  const mk = async (o = {}) => { const ctx = await br.newContext({ viewport: { width: 384, height: 832 }, ...o }); await ctx.route('**/fonts.**', r => r.abort());
+  const mk = async (o = {}) => { const ctx = await br.newContext({ viewport: { width: 384, height: 832 }, ...o }); await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     await ctx.route('https://script.google.com/**', r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(backend.post(r.request().postData())) }));
     const pg = await ctx.newPage(); pg.errs = []; pg.on('pageerror', e => pg.errs.push(e.message)); pg.on('dialog', d => { pg.errs.push('dialog ' + d.message()); d.dismiss(); }); return pg; };
   const pa = await mk();

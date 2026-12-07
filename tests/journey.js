@@ -81,7 +81,7 @@ async function audit(pg, screen) {
     const ctx = await br.newContext({ ...AND, geolocation: tee(0), permissions: ['geolocation'], ...opts });
     await ctx.route('**/api/interpreter', async r => { const q = decodeURIComponent(r.request().postData().slice(5)); await r.fulfill({ contentType: 'application/json', body: JSON.stringify({ elements: noCourse ? [] : q.includes('is_in') ? [course, { type: 'sep', id: 1 }, course] : [course, ...holes, ...greens] }) }); });
     await ctx.route('**/nominatim**', r => r.fulfill({ contentType: 'application/json', body: '[]' }));
-    await ctx.route('**/fonts.**', r => r.abort());
+    await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     await ctx.route('https://script.google.com/**', async r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(backend.post(r.request().postData())) }));
     await ctx.addInitScript(() => {
       window.__played = []; window.__spoken = []; window.__shared = null;

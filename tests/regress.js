@@ -51,7 +51,7 @@ function server() {
 
 async function phone() {
   const br = await chromium.launch(), ctx = await br.newContext({ viewport: { width: 384, height: 832 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-  await ctx.route('**/fonts.**', r => r.abort());
+  await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
   const pg = await ctx.newPage(), errs = [];
   pg.on('pageerror', e => errs.push(e.message));
   await pg.goto(BASE); await pg.waitForSelector('#app');

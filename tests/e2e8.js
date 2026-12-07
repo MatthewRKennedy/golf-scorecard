@@ -47,7 +47,7 @@ function reference() {
   const br = await chromium.launch();
   const mk = async (opts = {}) => {
     const ctx = await br.newContext({ ...AND, ...opts });
-    await ctx.route('**/fonts.**', r => r.abort());
+    await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     await ctx.route('**/api/interpreter', r => r.fulfill({ contentType: 'application/json', body: '{"elements":[]}' }));
     await ctx.route('https://script.google.com/**', async r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(backend.post(r.request().postData())) }));
     await ctx.addInitScript(() => {

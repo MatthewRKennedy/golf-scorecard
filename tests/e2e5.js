@@ -31,7 +31,7 @@ const ok = (name, cond, extra = '') => { checks.push([cond ? 'PASS' : 'FAIL', na
   const br = await chromium.launch();
   const mk = async () => {
     const ctx = await br.newContext(AND);
-    await ctx.route('**/fonts.**', r => r.abort());
+    await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     await ctx.route('https://script.google.com/**', async r => {
       const res = backend.post(r.request().postData());
       if (slow) await new Promise(f => setTimeout(f, slow));

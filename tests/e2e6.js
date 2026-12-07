@@ -29,7 +29,7 @@ const ok = (name, cond, extra = '') => { checks.push([cond ? 'PASS' : 'FAIL', na
   const br = await chromium.launch();
   const mk = async () => {
     const ctx = await br.newContext(AND);
-    await ctx.route('**/fonts.**', r => r.abort());
+    await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
     await ctx.route('https://script.google.com/**', async r => {
       const body = r.request().postData(), res = backend.post(body);
       if (delay && /"kind":"hole"/.test(body)) await new Promise(f => setTimeout(f, delay));

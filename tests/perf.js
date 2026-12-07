@@ -4,7 +4,7 @@ const { makeBackend } = require('./gas-mock.js');
 const BASE = 'http://localhost:8765/', N = +(process.argv[2] || 400);
 (async () => {
   const br = await chromium.launch(), ctx = await br.newContext({ viewport: { width: 384, height: 832 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-  await ctx.route('**/fonts.**', r => r.abort());
+  await ctx.route('**/fonts.**', r => r.abort()); await require('./wx-stub')(ctx);
   const backend = makeBackend('birdies', 'eagle123'); let reqs = 0, bytesUp = 0, maxReq = 0;
   await ctx.route('https://script.google.com/**', r => { const b = r.request().postData() || ''; reqs++; bytesUp += b.length; maxReq = Math.max(maxReq, b.length); r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(backend.post(b)) }); });
   const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message));
