@@ -91,7 +91,12 @@ async function featLoad(c, force) {
 /* ---------- one hole, in metres, played up the screen ---------- */
 // Everything for hole i: a frame (tee at 0,0, green straight up), the hole line, the green, the features nearby
 function hvHole(r, i) {
-  const ch = courseHole(r, i); if (!ch || !ch.geom || ch.geom.length < 2) return null;
+  const H = hvFrame(courseHole(r, i));
+  return H && Object.assign(H, { n: r.holes[i].n, par: r.holes[i].par, len: r.holes[i].len });
+}
+// the same frame for any hole of the map (the small map on the hole screen uses it too)
+function hvFrame(ch) {
+  if (!ch || !ch.geom || ch.geom.length < 2) return null;
   const o = ch.geom[0], k = Math.cos(o[0] * RAD);
   const xy = p => [(p[1] - o[1]) * k * 111320, (p[0] - o[0]) * 110540];
   const gc0 = ch.green ? centroid(ch.green) : ch.geom[ch.geom.length - 1];
@@ -111,13 +116,13 @@ function hvHole(r, i) {
     return best;
   };
   const len = line.reduce((t, p, j) => j ? t + Math.hypot(p[0] - line[j - 1][0], p[1] - line[j - 1][1]) : 0, 0);
-  return { ch, n: r.holes[i].n, par: r.holes[i].par, len: r.holes[i].len, T, line, green, gc, along, holeLen: len };
+  return { ch, n: ch.n, T, line, green, gc, along, holeLen: len };
 }
 // Map features near the hole, in its frame
-function hvFeats(H, feats) {
+function hvFeats(H, feats, side = 160) {
   if (!feats) return [];
   const xs = H.line.map(p => p[0]), ys = H.line.map(p => p[1]);
-  const box = [Math.min(...xs) - 160, Math.min(...ys) - 120, Math.max(...xs) + 160, Math.max(...ys) + 120];
+  const box = [Math.min(...xs) - side, Math.min(...ys) - 120, Math.max(...xs) + side, Math.max(...ys) + 120];
   const out = [];
   for (const f of feats) {
     // quick test on the raw points first: most of a course is nowhere near this hole
@@ -167,13 +172,20 @@ function hvMarks(H) {
 }
 
 /* ---------- the screen ---------- */
+// fills for the drawings (sizes in metres)
+const HV_DEFS = `<defs><pattern id="hv-stripe" patternUnits="userSpaceOnUse" width="16" height="16" patternTransform="rotate(0)"><rect width="16" height="8" fill="#82c45f"/><rect y="8" width="16" height="8" fill="#76b955"/></pattern>
+<pattern id="hv-trees" patternUnits="userSpaceOnUse" width="9" height="9"><rect width="9" height="9" fill="#2c5a2a"/><circle cx="3" cy="3" r="2.6" fill="#356b31"/><circle cx="7.5" cy="7" r="2.2" fill="#244d23"/></pattern>
+<pattern id="hv-sand" patternUnits="userSpaceOnUse" width="3" height="3"><rect width="3" height="3" fill="#efe0b2"/><circle cx="1" cy="1" r="0.35" fill="#d9c58f"/></pattern>
+<pattern id="hm-mow" patternUnits="userSpaceOnUse" width="44" height="44"><rect width="44" height="22" fill="#518a3e"/><rect y="22" width="44" height="22" fill="#4b8139"/></pattern>
+<radialGradient id="hv-green"><stop offset="0" stop-color="#b6ec8f"/><stop offset="1" stop-color="#8fd468"/></radialGradient>
+<linearGradient id="hv-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4ba3e3"/><stop offset="1" stop-color="#2d7fc0"/></linearGradient></defs>`;
 const HV = { i: 0, tap: null, fix: null, drawn: 0, timer: null };
 const hvR = v => v.toFixed(1);
 const hvPts = P => P.map(p => hvR(p[0]) + ',' + hvR(p[1])).join(' ');
 const hvD = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 // you, if you're on or near this hole; otherwise the tee
-function hvFrom(H) {
-  const f = HV.fix;
+const hvFrom = H => hvFromFix(H, HV.fix);
+function hvFromFix(H, f) {
   if (f) { const P = H.T(f), a = H.along(P); if (Math.abs(a.d) < 120 && a.s > -60 && a.s < H.holeLen + 40) return { P, you: true, a }; }
   return { P: H.line[0], you: false, a: { s: 0, d: 0 } };
 }
@@ -202,16 +214,28 @@ function hvSVG(H, fs, from) {
   } else over += shot(me, H.gc, '') + label(mid(me, H.gc), conv(hvD(me, H.gc)));
   over += from.you ? `<circle cx="${hvR(me[0])}" cy="${hvR(me[1])}" r="${hvR(3.2 * u)}" class="hv-ring"/><circle cx="${hvR(me[0])}" cy="${hvR(me[1])}" r="${hvR(1.5 * u)}" class="hv-me" style="stroke-width:${hvR(0.5 * u)}"/>` : '';
   return `<svg id="hvsvg" viewBox="${hvR(x0)} ${hvR(y0)} ${hvR(Ww)} ${hvR(Hh)}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Drawing of hole ${H.n}: tap to measure to any spot">
-<defs><pattern id="hv-stripe" patternUnits="userSpaceOnUse" width="16" height="16" patternTransform="rotate(0)"><rect width="16" height="8" fill="#82c45f"/><rect y="8" width="16" height="8" fill="#76b955"/></pattern>
-<pattern id="hv-trees" patternUnits="userSpaceOnUse" width="9" height="9"><rect width="9" height="9" fill="#2c5a2a"/><circle cx="3" cy="3" r="2.6" fill="#356b31"/><circle cx="7.5" cy="7" r="2.2" fill="#244d23"/></pattern>
-<pattern id="hv-sand" patternUnits="userSpaceOnUse" width="3" height="3"><rect width="3" height="3" fill="#efe0b2"/><circle cx="1" cy="1" r="0.35" fill="#d9c58f"/></pattern>
-<radialGradient id="hv-green"><stop offset="0" stop-color="#b6ec8f"/><stop offset="1" stop-color="#8fd468"/></radialGradient>
-<linearGradient id="hv-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4ba3e3"/><stop offset="1" stop-color="#2d7fc0"/></linearGradient></defs>
+${HV_DEFS}
 <rect x="${hvR(x0)}" y="${hvR(y0)}" width="${hvR(Ww)}" height="${hvR(Hh)}" class="hv-rough"/>
 ${shapes}${green}
 <polyline points="${hvPts(H.line)}" class="hv-line" style="stroke-width:${hvR(0.35 * u)};stroke-dasharray:${hvR(1.2 * u)} ${hvR(1.2 * u)}"/>
 <rect x="${hvR(H.line[0][0] - 2.2 * u)}" y="${hvR(H.line[0][1] - 1.4 * u)}" width="${hvR(4.4 * u)}" height="${hvR(2.8 * u)}" rx="${hvR(0.6 * u)}" class="hv-teebox"/>
 ${marks}${flag}${over}</svg>`;
+}
+// each hazard still ahead of you: to reach it and to carry it (metres). The bunkers round the green are one entry.
+function hvAhead(H, fs, from) {
+  const me = from.P, out = [];
+  const span = z => { const ds = z.P.map(p => hvD(me, p)), reach = Math.min(...ds); return [reach, Math.max(reach, ...z.P.filter(p => Math.abs(H.along(p).d) < 45).map(p => hvD(me, p)))]; };
+  const ahead = hvHazards(H, fs).filter(z => z.s >= from.a.s - 5), byGreen = ahead.filter(z => z.k === 'bk' && z.side === 'by the green');
+  for (const z of ahead) {
+    if (byGreen.includes(z)) continue;
+    const [a, b] = span(z);
+    out.push({ k: z.k, name: `${z.k === 'wt' ? 'Water' : 'Bunker'}, ${z.side}`, side: z.side, a, b });
+  }
+  if (byGreen.length) {
+    const sp = byGreen.map(span), a = Math.min(...sp.map(x => x[0])), b = Math.max(...sp.map(x => x[1]));
+    out.push({ k: 'bk', name: `${byGreen.length > 1 ? byGreen.length + ' bunkers' : 'Bunker'} by the green`, side: 'by the green', green: true, n: byGreen.length, a, b });
+  }
+  return out.sort((x, y) => x.a - y.a);
 }
 // the distances under the drawing
 function hvList(H, fs, from) {
@@ -225,18 +249,7 @@ function hvList(H, fs, from) {
     if (fw.start.s > from.a.s + 5) { const d = hvD(me, fw.start.p); items.push({ d, h: row('Fairway starts', conv(d), 'to carry the rough') }); }
     if (fw.end.s > from.a.s + 5) { const d = hvD(me, fw.end.p); items.push({ d, h: row('End of the fairway', conv(d), fw.end.s > H.holeLen - 40 ? 'runs up to the green' : 'it runs out here') }); }
   }
-  // each hazard ahead: to reach it and to carry it. The bunkers round the green go in one line.
-  const span = z => { const ds = z.P.map(p => hvD(me, p)), reach = Math.min(...ds); return [reach, Math.max(reach, ...z.P.filter(p => Math.abs(H.along(p).d) < 45).map(p => hvD(me, p)))]; };
-  const ahead = hvHazards(H, fs).filter(z => z.s >= from.a.s - 5), byGreen = ahead.filter(z => z.k === 'bk' && z.side === 'by the green');
-  for (const z of ahead) {
-    if (byGreen.includes(z)) continue;
-    const [a, b] = span(z);
-    items.push({ d: a, h: row(`<i class="sw ${z.k}"></i>${z.k === 'wt' ? 'Water' : 'Bunker'}, ${z.side}`, `${conv(a)}<span>–${conv(b)}</span>`, 'to reach – to carry') });
-  }
-  if (byGreen.length) {
-    const sp = byGreen.map(span), a = Math.min(...sp.map(x => x[0])), b = Math.max(...sp.map(x => x[1]));
-    items.push({ d: a, h: row(`<i class="sw bk"></i>${byGreen.length > 1 ? byGreen.length + ' bunkers' : 'Bunker'} by the green`, `${conv(a)}<span>–${conv(b)}</span>`, 'nearest edge – farthest edge') });
-  }
+  for (const z of hvAhead(H, fs, from)) items.push({ d: z.a, h: row(`<i class="sw ${z.k}"></i>${z.name}`, `${conv(z.a)}<span>–${conv(z.b)}</span>`, z.green ? 'nearest edge – farthest edge' : 'to reach – to carry') });
   items.sort((a, b) => a.d - b.d);
   const c = H.ch && S.round && S.courses[S.round.courseId], loading = c && FEAT.busy[c.id], err = c && FEAT.err[c.id], have = c && featsOf(c.id);
   const note = loading ? '<p class="mute small"><span class="spin"></span>Loading the bunkers, water and fairways for this course…</p>'
@@ -254,7 +267,7 @@ function hvDraw() {
   el.innerHTML = hvList(H, fs, from);
   HV.drawn = Date.now();
 }
-function hvRefresh() { if (location.hash === '#hview') hvDraw(); }
+function hvRefresh() { if (location.hash === '#hview') hvDraw(); else if (location.hash === '#hole') hmRefresh(); }
 function hviewView() {
   const r = S.round; if (!r) return redirect('home');
   if (!(HV.i >= 0 && HV.i < r.holes.length) || HV.round !== r.id) { HV.i = r.cur; HV.round = r.id; }
@@ -268,6 +281,63 @@ function hviewView() {
   startWatch(fix => { if (!fix) return; HV.fix = fix; if (Date.now() - HV.drawn > 1500) hvDraw(); else { clearTimeout(HV.timer); HV.timer = setTimeout(hvDraw, 1500); } });
   const c = S.courses[r.courseId]; if (c) featLoad(c);
 }
+/* ---------- the small map on the hole screen ---------- */
+// The same course details as the overview, drawn small: fairways, bunkers, water, trees, tees and greens, the
+// 100/150/200 marks, and you. Without the details (not loaded yet, or not on the map) it's the plain hole line.
+const HM = { key: '', fs: [] };
+function hmFeats(H) {
+  const c = S.round && S.courses[S.round.courseId], rec = c && featsOf(c.id);
+  const key = [c && c.id, H.ch.n, H.line[0].join(), H.line.length, rec ? rec.at : 0].join('|');
+  if (HM.key !== key) { HM.key = key; HM.fs = hvFeats(H, rec && rec.f, 420); }
+  return HM.fs;
+}
+function holeSVG(ch, me) {
+  const H = hvFrame(ch); if (!H) return '<svg></svg>';
+  const fs = hmFeats(H), from = hvFromFix(H, me), you = from.you;
+  const pts = H.line.concat(H.green || [H.gc]); if (you) pts.push(from.P);
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), pad = 30;
+  const y0 = Math.min(...ys) - pad - 14, Hh = Math.max(...ys) + pad - y0, cx = (Math.min(...xs) + Math.max(...xs)) / 2, Ww = Math.max(Math.max(...xs) - Math.min(...xs) + 2 * pad, Hh * 0.6);
+  const px = Hh / 260; // about one pixel on the phone
+  const vx = cx - Ww / 2 + 36 * px; // the hole sits a little left of centre, clear of the distance box
+  const order = { wd: 0, wt: 1, cp: 2, fw: 3, te: 4, bk: 5, gr: 6 };
+  const shapes = fs.slice().sort((a, b) => order[a.k] - order[b.k]).map(f => f.k === 'cp'
+    ? `<polyline points="${hvPts(f.P)}" class="hv-cp" style="stroke-width:${hvR(1.5 * px)}"/>`
+    : `<polygon points="${hvPts(f.P)}" class="hv-${f.k}" style="stroke-width:${hvR(0.6 * px)}"/>`).join('');
+  const plain = !fs.some(f => f.k === 'fw') ? `<polyline points="${hvPts(H.line)}" class="fw"/>` : '';
+  const green = H.green ? `<polygon points="${hvPts(H.green)}" class="hv-gr" style="stroke-width:${hvR(1.2 * px)}"/>` : `<circle cx="${hvR(H.gc[0])}" cy="${hvR(H.gc[1])}" r="15" class="hv-gr"/>`;
+  const marks = hvMarks(H).filter(m => m.label <= 250 && (!you || H.along(m.p).s > from.a.s + 10)).map(m => `<circle cx="${hvR(m.p[0])}" cy="${hvR(m.p[1])}" r="${hvR(2.6 * px)}" class="hv-mk"/><text x="${hvR(m.p[0] + 5 * px)}" y="${hvR(m.p[1] + 3.8 * px)}" class="hv-mkt" style="font-size:${hvR(11 * px)}px">${m.label}</text>`).join('');
+  const g = H.gc, t = H.line[0], P = from.P;
+  return `<svg viewBox="${hvR(vx)} ${hvR(y0)} ${hvR(Ww)} ${hvR(Hh)}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of hole ${esc(ch.n)}${fs.some(f => f.k === 'bk' || f.k === 'wt') ? ' with its bunkers and water' : ''}">${HV_DEFS}
+<rect x="${hvR(cx - 5000)}" y="${hvR(y0 - 5000)}" width="10000" height="10000" class="hm-rough"/>
+${plain}${shapes}${green}
+<polyline points="${hvPts(H.line)}" class="hv-line" style="stroke-width:${hvR(1.2 * px)};stroke-dasharray:${hvR(4 * px)} ${hvR(4 * px)}"/>
+<rect x="${hvR(t[0] - 7 * px)}" y="${hvR(t[1] - 4.5 * px)}" width="${hvR(14 * px)}" height="${hvR(9 * px)}" rx="${hvR(2 * px)}" class="hv-teebox"/>
+${marks}${you ? `<line x1="${hvR(P[0])}" y1="${hvR(P[1])}" x2="${hvR(g[0])}" y2="${hvR(g[1])}" class="hv-shot" style="stroke-width:${hvR(1.8 * px)};stroke-dasharray:${hvR(5 * px)} ${hvR(4 * px)}"/>` : ''}
+<line x1="${hvR(g[0])}" y1="${hvR(g[1])}" x2="${hvR(g[0])}" y2="${hvR(g[1] - 24 * px)}" class="hv-pole" style="stroke-width:${hvR(1.8 * px)}"/><path d="M${hvR(g[0])} ${hvR(g[1] - 24 * px)}l${hvR(15 * px)} ${hvR(4.5 * px)}l${hvR(-15 * px)} ${hvR(4.5 * px)}z" class="hv-flag"/>
+${you ? `<circle cx="${hvR(P[0])}" cy="${hvR(P[1])}" r="${hvR(14 * px)}" class="ring" style="stroke-width:${hvR(2 * px)}"/><circle cx="${hvR(P[0])}" cy="${hvR(P[1])}" r="${hvR(7 * px)}" class="me" style="stroke-width:${hvR(3 * px)}"/>` : ''}
+</svg>`;
+}
+// One line under the small map: the next bunkers and water, to reach and to carry, from you (or from the tee)
+function hmAhead(ch, me) {
+  const H = hvFrame(ch); if (!H) return '';
+  const fs = hmFeats(H); if (!fs.some(f => f.k !== 'cp')) return '';
+  // from the tee, what's carried in the first 80 m doesn't matter; from you, everything still ahead does
+  const from = hvFromFix(H, me), list = hvAhead(H, fs, from).filter(z => z.b > 3 && (from.you || z.b > 80));
+  const short = z => z.green ? (z.n > 1 ? `${z.n} bunkers by green` : 'Bunker by green') : `${z.k === 'wt' ? 'Water' : 'Bunker'} ${{ left: 'L', right: 'R', 'in the middle': 'mid' }[z.side] || z.side}`;
+  const head = `<span class="ah">${from.you ? 'Ahead' : 'Off the tee'}</span>`;
+  if (!list.length) return `${head}<span class="az clear">${ic('check')}No bunkers or water in play</span>`;
+  const say = z => `${z.name}: ${conv(z.a)} to reach, ${conv(z.b)} to carry`;
+  return head + list.slice(0, 2).map(z => `<span class="az" title="${esc(say(z))}"><i class="sw ${z.k}" aria-hidden="true"></i><span class="sr">${esc(say(z))}</span><span aria-hidden="true">${short(z)} <b>${conv(z.a)}${Math.round(conv(z.b)) > Math.round(conv(z.a)) ? '–' + conv(z.b) : ''}</b></span></span>`).join('')
+    + (list.length > 2 ? `<button class="az more" data-a="hview">+${list.length - 2} more ${ic('chev', 'chev')}</button>` : '');
+}
+function hmRefresh() {
+  const m = document.getElementById('map'), r = S.round; if (!m || !r) return;
+  const ch = courseHole(r, r.cur), svg = m.querySelector(':scope > svg'); if (!ch) return;
+  if (svg) svg.outerHTML = holeSVG(ch, lastFix);
+  const a = document.getElementById('ahead'); if (a) a.innerHTML = hmAhead(ch, lastFix);
+}
+// a tap on the small map opens the overview
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#map > svg') && S.round) hvActs.hview(); });
 // a tap on the drawing: where is that on the ground?
 document.addEventListener('click', e => {
   const svg = e.target.closest && e.target.closest('#hvsvg'); if (!svg || !S.round) return;

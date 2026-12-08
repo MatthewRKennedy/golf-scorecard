@@ -70,29 +70,6 @@ function strokeLine(r, i) {
   const why = hc ? `hole handicap ${hc}` : 'no hole handicap on the card';
   return `<div class="strokes" id="strokes">${got.length ? `<b>Strokes here</b> (${why}): ${got.map(x => `${esc(x.p.name)}${x.n > 1 ? ' ×' + x.n : ''}`).join(', ')}` : `<b>No strokes</b> on this hole (${why})`}</div>`;
 }
-function holeSVG(ch, me) {
-  const g = ch.geom, o = g[0], k = Math.cos(o[0] * RAD);
-  const xy = p => [(p[1] - o[1]) * k * 111320, (p[0] - o[0]) * 110540];
-  const e = xy(g[g.length - 1]), a = Math.atan2(e[0], e[1]), c = Math.cos(a), s = Math.sin(a);
-  const T = p => { const [x, y] = xy(p); return [x * c - y * s, -(x * s + y * c)]; };
-  const line = g.map(T), grn = ch.green ? ch.green.map(T) : null, end = line[line.length - 1];
-  const pts = line.concat(grn || []);
-  let meP = null;
-  if (me) { const p = T(me); if (Math.hypot(p[0] - end[0], p[1] - end[1]) < 750) { meP = p; pts.push(p); } }
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = 36;
-  const H = y1 - y0 + pad * 2, W = Math.max(x1 - x0 + pad * 2, H * 0.6), cx = (x0 + x1) / 2;
-  const P = arr => arr.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
-  const gc = grn ? centroid(grn) : end;
-  return `<svg viewBox="${(cx - W / 2).toFixed(1)} ${(y0 - pad).toFixed(1)} ${W.toFixed(1)} ${H.toFixed(1)}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of hole ${ch.n}">
-<polyline points="${P(line)}" class="fw"/>
-${grn ? `<polygon points="${P(grn)}" class="gr"/>` : `<circle cx="${end[0].toFixed(1)}" cy="${end[1].toFixed(1)}" r="15" class="gr"/>`}
-<rect x="${(line[0][0] - 8).toFixed(1)}" y="${(line[0][1] - 5).toFixed(1)}" width="16" height="10" rx="2" class="tee"/>
-<line x1="${gc[0].toFixed(1)}" y1="${gc[1].toFixed(1)}" x2="${gc[0].toFixed(1)}" y2="${(gc[1] - 24).toFixed(1)}" class="pole"/>
-<path d="M${gc[0].toFixed(1)} ${(gc[1] - 24).toFixed(1)}l15 4.5l-15 4.5z" class="flag"/>
-${meP ? `<circle cx="${meP[0].toFixed(1)}" cy="${meP[1].toFixed(1)}" r="14" class="ring"/><circle cx="${meP[0].toFixed(1)}" cy="${meP[1].toFixed(1)}" r="7" class="me"/>` : ''}
-</svg>`;
-}
 function showDist(ch, fix, err) {
   const box = document.getElementById('dist'); if (!box) return;
   if (!fix) { box.innerHTML = `<small>${esc(err || 'Waiting for GPS…')}</small>`; return; }
@@ -104,8 +81,9 @@ function showDist(ch, fix, err) {
     if (ch.green) { const ds = ch.green.map(p => dist(fix, p)); fb = `<div class="fb"><span>F ${conv(Math.min(...ds))}</span><span>B ${conv(Math.max(...ds))}</span></div>`; }
     box.innerHTML = `<b>${conv(mid)}</b><small>${unit()} to middle</small>${fb}`;
   }
-  const map = document.getElementById('map');
-  if (map) map.querySelector('svg').outerHTML = holeSVG(ch, fix);
+  const map = document.getElementById('map'), svg = map && map.querySelector(':scope > svg');
+  if (svg) svg.outerHTML = holeSVG(ch, fix);
+  const ah = document.getElementById('ahead'); if (ah) ah.innerHTML = hmAhead(ch, fix);
 }
 
 /* ---------- router ---------- */
@@ -226,7 +204,7 @@ ${r.stats ? statRow(r, pi, i, pv) : ''}${skr}</div>`;
     app.innerHTML = `<div class="holev" id="hv">
 <h1 class="sr">Hole ${h.n}, par ${h.par}</h1><div class="hh"><div class="num" aria-hidden="true"><small>HOLE</small>${h.n}</div><div class="facts"><span><small>Par</small>${h.par}</span>${h.len ? `<span><small>${unit() === 'm' ? 'Metres' : 'Yards'}</small>${conv(h.len)}</span>` : ''}<span><small>Hcp</small>${h.hcp ?? '–'}</span></div><div class="hbtns"><button class="icon mic" data-a="say" aria-label="Say the scores for hole ${h.n}">${ic('mic')}Say it</button>${canUndo(r) ? '<button class="icon" data-a="undo" aria-label="Undo the last change">' + ic('undo') + 'Undo</button>' : ''}<button class="icon" data-a="edit">${ic('edit')}Edit pars</button></div></div>
 <div id="gpsbar"></div><div id="hrbar">${holeBar(r)}</div>${sayBar(r, i)}${wxBar(r, i)}
-${hasMap ? `<div class="map ${r.players.length > 2 ? 'compact' : ''}" id="map">${holeSVG(ch, lastFix)}<div class="dist" id="dist"><small>Waiting for GPS…</small></div><button class="hvbtn" data-a="hview" aria-label="Hole overview: the whole hole with bunkers, water and your distances">${ic('map')}Hole overview</button></div>` : `<div class="nomap mute">No map of this hole yet, so no GPS yardage. Scoring works as normal.</div>`}
+${hasMap ? `<div class="map ${r.players.length > 2 ? 'compact' : ''}" id="map">${holeSVG(ch, lastFix)}<div class="dist" id="dist"><small>Waiting for GPS…</small></div><button class="hvbtn" data-a="hview" aria-label="Hole overview: the whole hole with bunkers, water and your distances">${ic('map')}Hole overview</button></div><div class="ahead" id="ahead">${hmAhead(ch, lastFix)}</div>` : `<div class="nomap mute">No map of this hole yet, so no GPS yardage. Scoring works as normal.</div>`}
 ${strokeLine(r, i)}${SK ? `<div class="skbar">${skinStatus(r, SK, i)}</div>` : ''}
 ${rows}${ctpRow(r, i)}
 <div class="strip" aria-label="Jump to hole">${r.holes.map((x, k) => { const w = SK && SK.hole[k].st === 'won' ? r.players[SK.hole[k].p] : null; return `<button data-a="jump" data-i="${k}" class="${r.s.every(s => s[k] != null) ? 'done' : ''} ${k === i ? 'cur' : ''} ${w ? 'skwin s' + colorSlot(pkey(w.name)) : ''}" aria-label="Hole ${x.n}${w ? ', skin to ' + esc(w.name) : ''}">${x.n}</button>`; }).join('')}</div>
@@ -235,6 +213,7 @@ ${rows}${ctpRow(r, i)}
     wxStart(r); // an hour old or missing: fetch it again (quietly, at most every 10 minutes)
     if (courseHasMap(r)) {
       if (hasMap && lastFix) showDist(ch, lastFix);
+      if (hasMap) featLoad(S.courses[r.courseId]); // bunkers and water for the map (once per course, then from the phone)
       startWatch((fix, err) => { if (hasMap) showDist(ch, fix, err); if (fix && S.round === r) gpsHole(r, fix); });
     }
     renderGpsBar();
