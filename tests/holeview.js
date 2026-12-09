@@ -40,7 +40,7 @@ fs.mkdirSync(OUT, { recursive: true });
   }, [i, frac, side]);
   const start = async t => {
     await t.pg.evaluate(s => pickCourse(s), MERION); await t.pg.waitForSelector('text=Start round', { timeout: 60000 });
-    await t.pg.click('[data-a="begin"]'); await t.pg.waitForSelector('.hh');
+    await t.pg.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await t.pg.click('[data-a="begin"]'); await t.pg.waitForSelector('.hh');
   };
   const nums = s => (s.match(/\d+/g) || []).map(Number);
 
@@ -128,7 +128,7 @@ fs.mkdirSync(OUT, { recursive: true });
   // 3. a course with no map: no button (and the address goes back to scoring)
   { const t = await mk();
     await t.pg.evaluate(() => { const c = Object.assign(buildCourse({ id: 'way/1', name: 'Blank Links', lat: 40, lon: -75 }, []), { blank: true }); S.courses[c.id] = c; save('courses'); return pickCourse(c); });
-    await t.pg.waitForSelector('text=Start round'); await t.pg.click('[data-a="begin"]'); await t.pg.waitForSelector('.hh');
+    await t.pg.waitForSelector('text=Start round'); await t.pg.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await t.pg.click('[data-a="begin"]'); await t.pg.waitForSelector('.hh');
     ok('a course with no map: no overview button, nothing downloaded', !(await t.pg.$('[data-a="hview"]')) && t.seen.feats === 0);
     await t.pg.evaluate(() => { location.hash = '#hview'; }); await t.pg.waitForSelector('.hh');
     ok('...opening the overview address anyway goes back to scoring', /#hole/.test(await t.pg.evaluate(() => location.hash)));

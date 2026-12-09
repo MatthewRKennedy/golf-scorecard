@@ -47,7 +47,7 @@ const res = []; const ok = (n, c, x = '') => res.push([c ? 'PASS' : 'FAIL', n, x
   // a solo or hand-entered round keeps the saved side-bet amounts
   await pa.evaluate(() => { S.sidePrefs = { nassau: '5', ctp: '2' }; save('sidePrefs'); S.players = [{ name: 'Me', hcp: '' }]; save('players'); });
   await pa.goto(BASE + '#find'); await pa.click('[data-a="manual"]'); await pa.waitForSelector('#ef'); await pa.click('#ef button.pri'); await pa.waitForSelector('text=Start round');
-  await pa.click('.actbar >> text=Start round'); await pa.waitForSelector('.holev');
+  await pa.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await pa.click('.actbar >> text=Start round'); await pa.waitForSelector('.holev');
   ok('solo round keeps the side-bet amounts for next time', JSON.stringify(await pa.evaluate(() => S.sidePrefs)) === '{"nassau":"5","ctp":"2"}');
   // finish-round warning mentions the nassau
   await pa.evaluate(() => { const r = S.round; r.players.push({ name: 'Bo', hcp: '', strokes: '' }); r.s.push(r.holes.map(() => null)); r.p.push(r.holes.map(() => null)); r.fw.push(r.holes.map(() => null)); r.bx.push(r.holes.map(() => [])); r.side = { nassau: '5', ctp: '', presses: [], ctpWin: {} }; r.s[0][0] = 4; save('round'); });

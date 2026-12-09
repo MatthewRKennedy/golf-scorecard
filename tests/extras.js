@@ -226,7 +226,7 @@ const finished = () => {
       S.setup = { courseId: c.id, tee: '', span: '', players: [{ name: 'Matt', hcp: '' }, { name: 'Doug', hcp: '' }], skins: Object.assign({}, S.skinPrefs), side: { nassau: '', ctp: '' } };
       save('setup'); go('setup');
     });
-    await pg.click('[data-a="begin"]'); await pg.waitForFunction(() => location.hash === '#hole');
+    await pg.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await pg.click('[data-a="begin"]'); await pg.waitForFunction(() => location.hash === '#hole');
   };
   { const t = await mk({ sync: false });
     await startRound(t.pg);

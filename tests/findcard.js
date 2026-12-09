@@ -75,7 +75,7 @@ const merionNoHcp = JSON.stringify(Object.assign(JSON.parse(merion.body), {})).r
     await t.pg.waitForTimeout(500);
     ok('...and the group\'s Sheet gets the course', t.backend.sheets.find(s => s.name === 'Courses').rows.some(r => String(r[0]) === BLUE.id || JSON.stringify(r).includes('East Potomac Blue')), JSON.stringify(t.backend.sheets.find(s => s.name === 'Courses').rows).slice(0, 200));
     // starting the round: the real numbers are in it
-    await t.pg.click('text=Start round'); await t.pg.waitForSelector('.holev');
+    await t.pg.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await t.pg.click('text=Start round'); await t.pg.waitForSelector('.holev');
     const r = await t.pg.evaluate(() => ({ par: S.round.holes.map(h => h.par).join(), hcp: S.round.holes.map(h => h.hcp).join(), rating: S.round.rating }));
     ok('...the round starts with real pars, handicaps and rating', r.par === PARS.join() && r.hcp === HCPS.join() && r.rating && r.rating.cr === 70.4, JSON.stringify(r));
     // coming back to this course later: no new lookup, it's known
@@ -87,7 +87,7 @@ const merionNoHcp = JSON.stringify(Object.assign(JSON.parse(merion.body), {})).r
 
   // 2. tap Start round before the lookup comes back: the round you're playing gets the real card, scores kept
   { const t = await mk({ delay: 2500 }); calls = [];
-    await pick(t.pg); await t.pg.click('text=Start round'); await t.pg.waitForSelector('.holev');
+    await pick(t.pg); await t.pg.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await t.pg.click('text=Start round'); await t.pg.waitForSelector('.holev');
     await t.pg.evaluate(() => { S.round.s[0][0] = 5; save('round'); });
     await t.pg.waitForFunction(() => S.round.holes[0].hcp === 9, null, { timeout: 30000 });
     const r = await t.pg.evaluate(() => ({ par: S.round.holes.map(h => h.par).join(), s: S.round.s[0][0], hole: document.querySelector('.hh').innerText }));

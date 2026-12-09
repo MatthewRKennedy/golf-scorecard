@@ -25,7 +25,7 @@ function skinTypesV3(list) {
 }
 const S = {
   courses: dict(store.get('courses', {})),
-  players: store.get('players', [{ name: 'Me', hcp: '' }]),
+  players: store.get('players', [{ name: '', hcp: '' }]), // a new phone starts with one blank name: there's no "me", whoever scores types the names
   round: store.get('round', null),
   rounds: store.get('rounds', []),
   setup: store.get('setup', null),
@@ -196,6 +196,7 @@ function normRound(r) {
   if (rec(r.pre)) out.pre = rec(r.pre);
   if (r.hr && typeof r.hr === 'object') { out.hr = {}; Object.entries(r.hr).forEach(([i, x]) => { const k = intOr(i); if (k != null && k >= 0 && k < n && rec(x)) out.hr[k] = rec(x); }); }
   if (r.hn) out.hn = strOf(r.hn).slice(0, 20);
+  if (r.tot === true) out.tot = true; // imported with only a total per player: the hole scores just spread it, so hole stats skip it
   if (r.wx && typeof r.wx === 'object') {
     const w = r.wx, n = v => { const x = numOr(v); return x == null || Math.abs(x) > 400 ? null : Math.round(x * 100) / 100; };
     out.wx = { at: numOr(w.at, 0), t: n(w.t), feels: n(w.feels), wind: n(w.wind), gust: n(w.gust), dir: n(w.dir), code: n(w.code), rain: n(w.rain) || 0 };

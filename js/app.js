@@ -222,6 +222,7 @@ ${rows}${ctpRow(r, i)}
 
   card(id) {
     const past = id ? S.rounds.find(x => x.id === id) : null, r = past || S.round;
+    if (past && past.tot) return totCard(past);
     if (!r) return redirect(id ? 'history' : 'home');
     const n = r.holes.length, nines = [];
     for (let a = 0; a < n; a += 9) nines.push([a, Math.min(a + 9, n)]);
@@ -589,7 +590,7 @@ const acts = {
   begin() {
     const su = S.setup, c = S.courses[su.courseId];
     const players = su.players.map(p => ({ name: p.name.trim(), hcp: String(p.hcp ?? '').trim(), strokes: String(p.strokes ?? '').trim(), sauto: p.sauto, ch9: p.auto && p.ch9 != null ? p.ch9 : undefined })).filter(p => p.name);
-    if (!players.length) players.push({ name: 'Me', hcp: '' });
+    if (!players.length) { toast('Type at least one player\'s name'); const b = app.querySelector('[data-pf="name"]'); if (b) b.focus(); return; }
     const dup = players.find((p, i) => players.findIndex(q => pkey(q.name) === pkey(p.name)) !== i);
     if (dup) return toast(`Two players are called ${dup.name}. Give one a different name (like ${dup.name} S).`);
     if (players.some(p => badId(pkey(p.name)))) return toast('Pick another name for that player');
@@ -872,3 +873,16 @@ if (!location.hash && S.round && S.round.holes[S.round.cur] && Date.now() - (Num
 }
 route();
 syncNow(false);
+
+// A round imported from an old spreadsheet with only each player's total: no hole-by-hole card to show or edit.
+function totCard(r) {
+  const rt = r.rating ? `${r.rating.cr} / ${r.rating.slope}` : '';
+  const sums = r.players.map((p, pi) => {
+    const t = totals(r, pi), d = differential(r, pi);
+    return `<div class="panel"><b>${dot(pkey(p.name))}${esc(p.name)}</b><div class="big">${t.thru ? t.g : '–'}</div>${d != null ? `<div class="kv"><span>Differential</span><b>${d.toFixed(1)}</b></div>` : ''}</div>`;
+  }).join('');
+  app.innerHTML = `<div class="wrap"><p class="mute small">${esc(fmtDate(r.date))}${rt ? ' · rating / slope ' + esc(rt) : ''}</p><h1>${esc(r.courseName)}</h1>
+<p class="panel mute small">Imported from your old spreadsheet, which kept only each player's total. The totals count toward averages, trends and handicaps; there are no hole-by-hole scores, so this round is left out of hole stats.</p>
+<div class="sum">${sums}</div>
+${canEdit() ? `<div class="row"><button class="btn danger" data-a="delround" data-id="${esc(r.id)}">Delete round</button></div>` : ''}</div>`;
+}

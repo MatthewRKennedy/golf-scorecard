@@ -74,7 +74,7 @@ function reference() {
   ok('side bets panel on setup', await pa.isVisible('#sbns') && await pa.isVisible('#sbct'));
   await pa.fill('#sbns', String(NAS)); await pa.fill('#sbct', String(CTP));
   await shot(pa, '01 setup side bets');
-  await pa.click('.actbar >> text=Start round'); await pa.waitForSelector('.holev');
+  await pa.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await pa.click('.actbar >> text=Start round'); await pa.waitForSelector('.holev');
   ok('round carries the side bets', JSON.stringify(await pa.evaluate(() => [S.round.side.nassau, S.round.side.ctp])) === '["5","2"]');
 
   console.log('play with undo, ctp and presses');

@@ -99,7 +99,7 @@ function skinsRef(r, rc) {
   await pa.fill('[data-pf="hcp"][data-i="0"]', '4');
   eq('low man drops to 4: auto boxes follow, the typed 10 is kept', await strokes(), ['0', '3', '8', '10']);
   await pa.screenshot({ path: OUT + '01-setup.png', fullPage: true });
-  await pa.click('.actbar >> text=Start round'); await pa.waitForSelector('.skbar');
+  await pa.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await pa.click('.actbar >> text=Start round'); await pa.waitForSelector('.skbar');
   const set = await pa.evaluate(() => ({ net: S.round.skins.net, carry: S.round.skins.carry, value: S.round.skins.value, strokes: S.round.players.map(p => p.strokes) }));
   ok('round skins are net', set.net === true, J(set));
   eq('round skin value', set.value, '1');

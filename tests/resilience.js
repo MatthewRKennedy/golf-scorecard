@@ -64,7 +64,7 @@ const SIGNIN = '<!DOCTYPE html><html><head><title>Sign in - Google Accounts</tit
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.accept());
     await pg.goto(BASE); await pg.waitForSelector('#app > *');
     await pg.evaluate(() => { const id = newManual(); S.courses[id].holes = S.courses[id].holes.slice(0, 9); save('courses'); });
-    await pg.goto(BASE + '#setup'); await pg.waitForSelector('[data-a="begin"]'); await pg.click('[data-a="begin"]'); await pg.waitForSelector('.hh');
+    await pg.goto(BASE + '#setup'); await pg.waitForSelector('[data-a="begin"]'); await pg.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await pg.click('[data-a="begin"]'); await pg.waitForSelector('.hh');
     for (let i = 0; i < 9; i++) { await pg.click('[data-a="set"][data-p="0"]'); if (i < 8) { await pg.click('[data-a="next"]'); await pg.waitForFunction(i => S.round.cur === i + 1, i); } }
     // storage fills up: saving the finished round fails
     await pg.evaluate(() => { window.__full = k => /gs\.rounds$/.test(k); const f0 = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (window.__full(k)) { const e = new DOMException('quota', 'QuotaExceededError'); throw e; } return f0.call(this, k, v); }; });

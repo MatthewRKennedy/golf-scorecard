@@ -165,7 +165,7 @@ function seasonTable(rs) {
       if (SK) x.skins += SK.total[pi];
       if (m) { x.money += m[pi]; x.paid = true; }
       if (lows.length === 1 && lows[0].pi === pi) x.wins++;
-      r.holes.forEach((h, i) => { const v = r.s[pi][i]; if (v == null) return; if (v < h.par) x.birdies++; if (!x.worst || v - h.par > x.worst.over) x.worst = { over: v - h.par, score: v, par: h.par, hole: h.n, course: r.courseName }; });
+      if (!r.tot) r.holes.forEach((h, i) => { const v = r.s[pi][i]; if (v == null) return; if (v < h.par) x.birdies++; if (!x.worst || v - h.par > x.worst.over) x.worst = { over: v - h.par, score: v, par: h.par, hole: h.n, course: r.courseName }; });
     });
   });
   return Object.values(o).map(x => Object.assign(x, { money: cents(x.money), avg: x.s18.length ? avg(x.s18.map(q => q.g)) : null, best: x.s18.slice().sort((a, b) => a.g - b.g)[0] || null }))

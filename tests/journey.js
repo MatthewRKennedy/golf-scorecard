@@ -114,7 +114,7 @@ async function audit(pg, screen) {
   ok('skin value defaults to $1', (await pa.inputValue('#skv')) === '1');
   await pa.click('[data-a="stset"][data-v="1"]');
   await audit(pa, '02 setup');
-  await pa.click('.actbar >> text=Start round'); await pa.waitForSelector('.holev');
+  await pa.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await pa.click('.actbar >> text=Start round'); await pa.waitForSelector('.holev');
 
   console.log('STEP 3 Play 18 holes by tapping', new Date().toISOString().slice(11,19));
   const t0 = Date.now();
@@ -211,7 +211,7 @@ async function audit(pg, screen) {
   await pm.click('[data-a="addp"]'); await pm.fill('[data-pf="name"][data-i="1"]', 'Gary'); await pm.fill('[data-pf="hcp"][data-i="0"]', '10'); await pm.fill('[data-pf="hcp"][data-i="1"]', '20');
   await pm.waitForTimeout(100);
   ok('9 holes: half the strokes off the low man (0, 5)', (await pm.$$eval('[data-pf="strokes"]', e => e.map(x => x.value))).join() === '0,5', (await pm.$$eval('[data-pf="strokes"]', e => e.map(x => x.value))).join());
-  await pm.click('.actbar >> text=Start round'); await pm.waitForSelector('.holev');
+  await pm.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await pm.click('.actbar >> text=Start round'); await pm.waitForSelector('.holev');
   for (let i = 0; i < 9; i++) { await pm.click('[data-a="set"][data-p="0"]'); await pm.click('[data-a="set"][data-p="1"]'); await pm.click('[data-a="next"]'); if (i === 8) { await pm.waitForSelector('#modal:not([hidden])'); await pm.click('#modal [data-r="0"]'); } if (i < 8) await pm.waitForSelector(`.hh .num:has-text("${i + 2}")`); }
   await pm.waitForSelector('table.card');
   const nine = await pm.evaluate(() => ({ rc: recv(S.round, 1), net: totals(S.round, 1).net, g: totals(S.round, 1).g }));
@@ -224,7 +224,7 @@ async function audit(pg, screen) {
   await pm.goto(BASE); await pm.click('[data-a="recent"]'); await pm.waitForSelector('text=Start round', { timeout: 15000 });
   const pmNames = await pm.$$eval('[data-pf="name"]', e => e.map(x => x.value));
   if (pmNames.length < 2) { await pm.click('[data-a="addp"]'); await pm.fill('[data-pf="name"][data-i="1"]', 'Gary'); }
-  await pm.click('.actbar >> text=Start round'); await pm.waitForSelector('[data-a="pplay"]', { timeout: 10000 });
+  await pm.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await pm.click('.actbar >> text=Start round'); await pm.waitForSelector('[data-a="pplay"]', { timeout: 10000 });
   const pre1 = await pm.evaluate(() => S.round.pre);
   ok('pre-round roast from the joke book (no sheet)', pre1 && !pre1.ai && /Gary/.test(pre1.text) && /round 2/i.test(pre1.text), pre1 && pre1.text);
   await audit(pm, '22 pre-round roast bar');
@@ -235,7 +235,7 @@ async function audit(pg, screen) {
   const paNames = await pa.$$eval('[data-pf="name"]', e => e.map(x => x.value));
   ok('setup remembers the last foursome', paNames.join() === NAMES.join(), paNames.join());
   const before = backend.net.calls.length;
-  await pa.click('.actbar >> text=Start round'); await pa.waitForSelector('[data-a="pplay"]', { timeout: 20000 });
+  await pa.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await pa.click('.actbar >> text=Start round'); await pa.waitForSelector('[data-a="pplay"]', { timeout: 20000 });
   const call = backend.net.calls.slice(before).find(c => c.url.includes('anthropic'));
   const sent = call && JSON.parse(call.o.payload), facts = sent && JSON.parse(sent.messages[0].content.split('as JSON:\n')[1].split('\n\nWrite')[0]);
   ok('AI pre-round roast written from shared history', !!facts && facts.rounds_together === 1 && facts.players.length === 4 && facts.last_round && facts.players.every(p => p.rounds_with_this_group === 1), facts && JSON.stringify(facts).slice(0, 300));

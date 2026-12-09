@@ -147,7 +147,7 @@ const walk = async (ctx, page, pos, done) => { for (let k = 0; k < 30; k++) { aw
   const st = offLow(hc).map(Number);
   await pa.click('text=Track stats');
   await pa.screenshot({ path: OUT + '08-setup.png', fullPage: true });
-  await pa.click('text=Start round'); await pa.waitForSelector('.skbar');
+  await pa.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await pa.click('text=Start round'); await pa.waitForSelector('.skbar');
   for (let pi = 0; pi < 4; pi++) { await pa.click(`[data-a="set"][data-p="${pi}"]`); await pa.click(`[data-a="fw"][data-v="${pi % 2 ? 0 : 1}"][data-p="${pi}"]`); await pa.click(`[data-a="pset"][data-p="${pi}"]`); }
   await pa.click('[data-a="inc"][data-p="3"]');
   eq('hole 1 entered as par, par, par, bogey', await pa.evaluate(() => S.round.s.map(s => s[0])), [4, 4, 4, 5]);

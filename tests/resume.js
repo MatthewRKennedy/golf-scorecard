@@ -24,10 +24,10 @@ let fails = 0; const ok = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL '
   await pg.evaluate(u => connect(u, 'birdies', 'eagle123'), SCRIPT);
   // a round started through the screens: 4 players, stats on
   await pg.goto(BASE); await pg.click('text=Find my course'); await pg.waitForSelector('text=Start round', { timeout: 15000 });
-  await pg.fill('[data-pf="hcp"][data-i="0"]', '5');
+  await pg.fill('[data-pf="name"][data-i="0"]', 'Me'); await pg.fill('[data-pf="hcp"][data-i="0"]', '5');
   for (const [j, n, h] of [[1, 'Dave', 7], [2, 'Mike', 12], [3, 'Tom', 18]]) { await pg.click('[data-a="addp"]'); await pg.fill(`[data-pf="name"][data-i="${j}"]`, n); await pg.fill(`[data-pf="hcp"][data-i="${j}"]`, String(h)); }
   await pg.click('[data-a="stset"][data-v="1"]').catch(() => {});
-  await pg.click('.actbar >> text=Start round'); await pg.waitForSelector('.holev');
+  await pg.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await pg.click('.actbar >> text=Start round'); await pg.waitForSelector('.holev');
   await pg.evaluate(() => { S.round.side.ctp = '1'; save('round'); });
   // holes 1-3: scores, putts, a fairway, a bonus skin on 2, closest to the pin on the par 3
   for (let i = 0; i < 3; i++) {

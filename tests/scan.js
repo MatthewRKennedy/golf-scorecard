@@ -79,7 +79,7 @@ const CARD9 = { readable: true, name: 'Rolling Meadows GC', units: 'yards', note
   // 4. during a round: the hole count stays, the round's pars update after Save
   { const t = await mk();
     await t.pg.evaluate(() => { newManual(); });
-    await t.pg.goto(BASE + '#setup'); await t.pg.waitForSelector('[data-a="begin"]'); await t.pg.click('[data-a="begin"]'); await t.pg.waitForSelector('[data-a="edit"]');
+    await t.pg.goto(BASE + '#setup'); await t.pg.waitForSelector('[data-a="begin"]'); await t.pg.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await t.pg.click('[data-a="begin"]'); await t.pg.waitForSelector('[data-a="edit"]');
     await t.pg.click('.hbtns [data-a="edit"]'); await t.pg.waitForSelector('#ef');
     const fc = await pick(t.pg, '[data-a="scan"]'); await fc.setFiles({ name: 'c.png', mimeType: 'image/png', buffer: await photo(t.pg, 800, 600) });
     await t.pg.waitForSelector('text=Filled in from your photo', { timeout: 20000 });

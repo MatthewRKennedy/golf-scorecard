@@ -25,7 +25,7 @@ function sheetRows(r) {
     for (let k = 0; k < 18; k++) hs.push('');
     // holes 1-18 land under their own number (a back nine under H10-H18); on a 27-hole course they go in the order played
     const nums = r.holes.map(h => h.n), own = nums.every(n => n >= 1 && n <= 18) && new Set(nums).size === nums.length;
-    r.holes.forEach((h, i) => { const k = own ? h.n - 1 : i; if (k < 18 && r.s[pi][i] != null) hs[k] = r.s[pi][i]; });
+    if (!r.tot) r.holes.forEach((h, i) => { const k = own ? h.n - 1 : i; if (k < 18 && r.s[pi][i] != null) hs[k] = r.s[pi][i]; });
     return [r.date, r.courseName, teeName(r.tee), r.holes.length, p.name, t.thru ? t.g : '', t.thru ? t.toPar : '', hasHcp(p) ? hval(p.hcp) : '',
       hasStrokes(p) ? hval(p.strokes) : '', hasNet(p) && t.thru ? hcpNet(r, pi, t) : '', d ?? '', SK ? SK.total[pi] : '', SK && SK.money ? cents(SK.money[pi]) : '',
       r.stats && st.pHoles ? st.putts : '', r.stats && st.firN ? `${st.fir} of ${st.firN}` : '', r.stats && st.girN ? `${st.gir} of ${st.girN}` : '', ...hs, r.id];

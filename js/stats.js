@@ -39,7 +39,7 @@ function allPlayers() { rosterSync(); return liveRoster(); }
 function roundsView() {
   const rs = S.rounds;
   app.innerHTML = `<div class="wrap">${tabs('history')}<h1>Rounds</h1>${syncLine()}
-${rs.length ? `<ul class="list">${rs.map(r => `<li><button class="item" data-a="past" data-id="${esc(r.id)}"><span class="grow"><b>${esc(r.courseName)}</b><span class="mute small">${esc(fmtDate(r.date))} · ${r.holes.length} holes${skinsOn(r) ? ' · skins' : ''}</span>
+${rs.length ? `<ul class="list">${rs.map(r => `<li><button class="item" data-a="past" data-id="${esc(r.id)}"><span class="grow"><b>${esc(r.courseName)}</b><span class="mute small">${esc(fmtDate(r.date))} · ${r.tot ? 'total only' : r.holes.length + ' holes'}${skinsOn(r) ? ' · skins' : ''}</span>
 <span class="small">${r.players.map((p, pi) => { const t = totals(r, pi); return `${esc(p.name)} <b>${t.thru ? t.g : '–'}</b>`; }).join(' · ')}</span></span>${ic('chev', 'chev')}</button></li>`).join('')}</ul>`
     : '<p class="panel">No rounds yet. Finished rounds show up here, and in the shared Google Sheet once it is set up.</p>'}</div>`;
 }
@@ -110,17 +110,18 @@ function courseView(id) {
   rs.forEach(r => r.players.forEach((p, pi) => {
     const k = pkey(p.name), t = totals(r, pi), o = pl[k] = pl[k] || { name: p.name, key: k, n: 0, s: [], net: [] };
     o.n++; if (r.holes.length === 18 && t.thru === 18) { o.s.push(t.g); if (hasNet(p)) o.net.push(hcpNet(r, pi, t)); }
-    r.holes.forEach((h, i) => { const v = r.s[pi][i]; if (v == null) return; const x = holes[h.n] = holes[h.n] || { n: h.n, par: h.par, v: [] }; x.v.push(v); });
+    if (!r.tot) r.holes.forEach((h, i) => { const v = r.s[pi][i]; if (v == null) return; const x = holes[h.n] = holes[h.n] || { n: h.n, par: h.par, v: [] }; x.v.push(v); });
   }));
   const hl = Object.values(holes).sort((a, b) => a.n - b.n).map(h => Object.assign(h, { a: avg(h.v), d: avg(h.v) - h.par, b: h.v.filter(v => v < h.par).length / h.v.length }));
   const rank = hl.slice().sort((a, b) => b.d - a.d), hard = new Set(rank.slice(0, 3).map(h => h.n)), easy = new Set(rank.slice(-3).map(h => h.n));
-  const rt = c && c.rating ? Object.entries(c.rating).map(([t, v]) => `${esc(teeName(t))} ${v.cr} / ${v.slope}`).join(' · ') : '';
+  const rr = rs.find(r => r.rating); // imported rounds carry their own rating, with no course saved for them
+  const rt = c && c.rating && Object.keys(c.rating).length ? Object.entries(c.rating).map(([t, v]) => `${esc(teeName(t))} ${v.cr} / ${v.slope}`).join(' · ') : rr ? `${rr.rating.cr} / ${rr.rating.slope}` : '';
   app.innerHTML = `<div class="wrap">${tabs('courses')}<p class="mute small"><a href="#courses">All courses</a></p><h1>${esc(name)}</h1>
 <p class="mute">${rs.length} round${rs.length > 1 ? 's' : ''} played${rt ? ' · rating / slope: ' + rt : (canEdit() ? ' · no rating or slope entered yet (add them in Edit scorecard when you next play)' : ' · no rating or slope entered yet')}</p>
 <h2>Players here</h2><div class="scroll" tabindex="0" aria-label="Table, scrolls sideways"><table class="grid"><thead><tr><th>Player</th><th>Rounds</th><th>Avg 18</th><th>Best</th><th>Avg net</th></tr></thead><tbody>
 ${Object.values(pl).map(o => `<tr><td>${dot(o.key)}<a href="#player-${encodeURIComponent(o.key)}">${esc(o.name)}</a></td><td>${o.n}</td><td>${o.s.length ? f1(avg(o.s)) : '–'}</td><td>${o.s.length ? Math.min(...o.s) : '–'}</td><td>${o.net.length ? f1(avg(o.net)) : '–'}</td></tr>`).join('')}</tbody></table></div>
-<h2>Hole by hole</h2><p class="mute small">Average score by everyone who played it. Hardest holes flagged.</p><div class="scroll" tabindex="0" aria-label="Table, scrolls sideways"><table class="grid"><thead><tr><th>Hole</th><th>Par</th><th>Average</th><th>± par</th><th>Birdie or better</th></tr></thead><tbody>
-${hl.map(h => `<tr class="${hard.has(h.n) ? 'hard' : ''}"><td>${h.n}${hard.has(h.n) ? ' <small>hardest</small>' : easy.has(h.n) ? ' <small class="mute">easiest</small>' : ''}</td><td>${h.par}</td><td>${f1(h.a)}</td><td>${h.d >= 0 ? '+' : '−'}${f1(Math.abs(h.d))}</td><td>${Math.round(h.b * 100)}%</td></tr>`).join('')}</tbody></table></div></div>`;
+${hl.length ? `<h2>Hole by hole</h2><p class="mute small">Average score by everyone who played it. Hardest holes flagged.</p><div class="scroll" tabindex="0" aria-label="Table, scrolls sideways"><table class="grid"><thead><tr><th>Hole</th><th>Par</th><th>Average</th><th>± par</th><th>Birdie or better</th></tr></thead><tbody>
+${hl.map(h => `<tr class="${hard.has(h.n) ? 'hard' : ''}"><td>${h.n}${hard.has(h.n) ? ' <small>hardest</small>' : easy.has(h.n) ? ' <small class="mute">easiest</small>' : ''}</td><td>${h.par}</td><td>${f1(h.a)}</td><td>${h.d >= 0 ? '+' : '−'}${f1(Math.abs(h.d))}</td><td>${Math.round(h.b * 100)}%</td></tr>`).join('')}</tbody></table></div>` : '<p class="mute small">No hole-by-hole scores here yet: imported rounds only have totals.</p>'}</div>`;
 }
 
 /* ---------- trends ---------- */

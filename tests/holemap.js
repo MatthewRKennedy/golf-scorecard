@@ -41,7 +41,7 @@ fs.mkdirSync(OUT, { recursive: true });
   }, [i, frac]);
   const start = async t => {
     await t.pg.evaluate(s => pickCourse(s), MERION); await t.pg.waitForSelector('text=Start round', { timeout: 60000 });
-    await t.pg.click('[data-a="begin"]'); await t.pg.waitForSelector('.hh');
+    await t.pg.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await t.pg.click('[data-a="begin"]'); await t.pg.waitForSelector('.hh');
   };
   const mapInfo = pg => pg.evaluate(() => {
     const svg = document.querySelector('#map > svg'), q = s => svg ? svg.querySelectorAll(s).length : 0;

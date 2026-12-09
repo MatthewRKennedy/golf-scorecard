@@ -40,7 +40,7 @@ const PHILLY = { latitude: 39.985, longitude: -75.255 }, MERION = { latitude: 40
     ok(`real course map (recorded ${course.recorded}): Merion East, 18 holes all mapped, par 70`, c.n === 18 && c.mapped === 18 && !c.missing && c.par === 70, JSON.stringify(c));
     ok('...every hole has its green, drawn tee to green', c.greens === 18 && c.dirOk, JSON.stringify(c));
     ok('...hole lengths are believable (90 to 600 m)', c.lens.every(l => l >= 90 && l <= 600), c.lens.join());
-    await t.pg.click('[data-a="begin"]'); await t.pg.waitForSelector('.hh');
+    await t.pg.fill('[data-pf="name"][data-i="0"]', 'Me'); await t.pg.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await t.pg.click('[data-a="begin"]'); await t.pg.waitForSelector('.hh');
     ok('...the round starts on hole 1 with its par and yardage', /HOLE\s*1/.test(await t.pg.textContent('.hh')) && /Par\s*4/.test(await t.pg.textContent('.hh')), await t.pg.textContent('.hh'));
     ok('...no page errors', !t.errs.length, t.errs.join('|')); await t.ctx.close(); }
 

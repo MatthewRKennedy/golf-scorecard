@@ -87,7 +87,7 @@ const PAST = (i, holes) => {
     await t.pg.evaluate(s => pickCourse(s), MERION); await t.pg.waitForSelector('text=Start round', { timeout: 60000 });
     await t.pg.evaluate(r => { S.setup.players = r.map(p => ({ name: p.name, hcp: p.hcp })); save('setup'); views.setup(); }, ROSTER);
     await shot(t, `${mode}-setup`); await audit(t, `${mode} setup`);
-    await t.pg.click('[data-a="begin"]'); await t.pg.waitForSelector('.hh');
+    await t.pg.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await t.pg.click('[data-a="begin"]'); await t.pg.waitForSelector('.hh');
     await t.pg.evaluate(() => { const r = S.round; [[5, 6, 4, 5], [4, 6, 3, 5], [3, 4, 2, 4]].forEach((sc, h) => sc.forEach((v, p) => { r.s[p][h] = v; })); r.cur = 3; save('round'); views.hole(); });
     await t.pg.waitForTimeout(600);
     await shot(t, `${mode}-hole`); await audit(t, `${mode} hole`);

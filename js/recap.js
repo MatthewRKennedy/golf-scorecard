@@ -434,7 +434,7 @@ function preFacts(r) {
     recs.forEach(({ x, pi }) => {
       if (skinsOn(x)) skins += skinsCalc(x).total[pi];
       const m = roundMoney(x); if (m) { money += m[pi]; paid = true; } // skins and side bets
-      x.holes.forEach((h, i) => {
+      if (!x.tot) x.holes.forEach((h, i) => {
         const v = x.s[pi][i]; if (v == null) return;
         if (!blow || v - h.par > blow.over) blow = { over: v - h.par, score: v, par: h.par, hole: h.n, course: x.courseName, date: x.date };
         if (x.courseId === r.courseId) (here[h.n] = here[h.n] || []).push(v - h.par);

@@ -220,6 +220,22 @@ Don't use **New deployment** for updates: that creates a *different* address, an
 
 Then add each player's email: in the app, **Players & handicaps** → tap the player → **email** → **Save email**. Only the admin's and scorer's phones see emails. Google lets a normal Gmail account send to about 100 people a day this way, and the script sends at most 10 emails an hour.
 
+### Bringing in old scores (once)
+
+If your group kept scores somewhere else (a spreadsheet with each player's total per round), Claude can turn them into rows for the app. You get an Excel file with the rows already in the right shape. Do this on a computer:
+
+1. **Update the app first**: once Claude says the update is live, close the app on every phone that keeps score and open it again (twice if needed) so it has the newest version. Older versions would show the imported rounds with made-up hole scores.
+2. Open the Excel file Claude gave you (in Excel, or upload it to Google Drive and open it with Google Sheets). It opens on a tab called **Paste into Data**.
+3. Select the rows it names (click the first row number, scroll down, **Shift+click** the last row number) and press **Ctrl+C**.
+4. Open your group's Google Sheet. Click **View → Hidden sheets → Data** (or the ☰ list of sheets at the bottom left → **Data**).
+5. Click cell **A** of the first empty row under the existing rows. Press **Ctrl+Shift+V** (paste values only).
+6. Check a pasted row: column A starts with `old`, column B is a long number, column C starts with `{"id":`. If column B shows something like `1.79E+12`, undo and paste again with **Ctrl+Shift+V**.
+7. Optional, for the visible **Scores** tab: do the same with the file's **Paste into Scores** tab, pasting under the last row of **Scores**. The app doesn't read the Scores tab; it's only for reading.
+8. Right-click the **Data** tab → **Hide sheet**.
+9. On your phone: **History → Sync now**. The old rounds appear marked **total only**.
+
+Don't paste them twice: each row has its own Round ID, and two copies of one ID would mix up that round.
+
 ## Part 5. Give the app to your group
 
 **Just the app** (no shared history): send them **https://matthewrkennedy.github.io/golf-scorecard/** and the install steps below.

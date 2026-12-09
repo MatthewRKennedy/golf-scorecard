@@ -110,7 +110,7 @@ const courseHcpRef = idx => String(Math.round(idx));
   await pa.fill('[data-pf="strokes"][data-i="3"]', '20');
   await pa.screenshot({ path: OUT + '01-setup.png', fullPage: true });
   await pa.click('[data-a="skset"][data-k="on"][data-v="1"]');
-  await pa.click('.actbar >> text=Start round'); await pa.waitForSelector('.skbar');
+  await pa.evaluate(() => { const b = document.querySelector('[data-pf="name"][data-i="0"]'); if (b && !b.value.trim()) { b.value = 'Me'; b.dispatchEvent(new Event('input', { bubbles: true })); } }); await pa.click('.actbar >> text=Start round'); await pa.waitForSelector('.skbar');
   const st = offLow(hc).map(Number); st[3] = 20;
   const rc = await pa.evaluate(() => S.round.players.map((p, pi) => ({ n: p.name, strokes: p.strokes, holes: recv(S.round, pi).map((v, i) => v ? S.round.holes[i].n + (v > 1 ? 'x' + v : '') : null).filter(Boolean).join(',') })));
   rc.forEach((x, pi) => { eq(`${x.n}: strokes in the round`, x.strokes, String(st[pi])); eq(`${x.n}: ${st[pi]} strokes on the hardest holes`, x.holes, holesWith(H, st[pi])); });
